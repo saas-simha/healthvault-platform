@@ -1,0 +1,6 @@
+PassengerEnabled On
+PassengerAppRoot /home/wdddzygb/medivault
+PassengerPython /home/wdddzygb/virtualenv/medivault/3.9/bin/python
+
+# Ensure Passenger handles all requests
+PassengerStartupFile passenger_wsgi.py
