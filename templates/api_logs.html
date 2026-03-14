@@ -1,0 +1,22 @@
+{% extends "admin_base.html" %}
+{% block title %}API Logs - MediVault{% endblock %}
+{% block page_title %}API Logs{% endblock %}
+{% block admin_content %}
+<div class="content-header"><h3>Recent API Requests (Last 100)</h3></div>
+<table class="data-table">
+    <thead><tr><th>Timestamp</th><th>Method</th><th>Endpoint</th><th>IP</th><th>Payload</th><th>Response</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+    <tr>
+        <td class="tabular">{{ l.timestamp.strftime('%Y-%m-%d %H:%M:%S') if l.timestamp else '' }}</td>
+        <td><span class="badge badge-method-{{ l.method|lower }}">{{ l.method }}</span></td>
+        <td class="monospace">{{ l.endpoint }}</td>
+        <td class="tabular">{{ l.ip_address }}</td>
+        <td class="monospace">{{ l.payload[:60] if l.payload else '' }}{{ '...' if l.payload and l.payload|length > 60 else '' }}</td>
+        <td class="monospace">{{ l.response[:60] if l.response else '' }}{{ '...' if l.response and l.response|length > 60 else '' }}</td>
+    </tr>
+    {% endfor %}
+    {% if not logs %}<tr><td colspan="6" class="empty-state">No API logs yet</td></tr>{% endif %}
+    </tbody>
+</table>
+{% endblock %}

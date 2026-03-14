@@ -1,0 +1,65 @@
+{% extends "admin_base.html" %}
+{% block title %}Appointments - MediVault{% endblock %}
+{% block page_title %}Appointments{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h3>Appointment Records</h3>
+    <button class="btn btn-primary" onclick="toggleModal('addApptModal')"><i class="fas fa-plus"></i> Book Appointment</button>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr><th>ID</th><th>Patient</th><th>Doctor</th><th>Date</th><th>Time</th><th>Status</th><th>Notes</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+    {% for a in appointments %}
+    <tr>
+        <td class="tabular">{{ a.appointment_id }}</td>
+        <td>{{ a.patient.name if a.patient else 'N/A' }}</td>
+        <td>{{ a.doctor.name if a.doctor else 'N/A' }}</td>
+        <td class="tabular">{{ a.appointment_date }}</td>
+        <td class="tabular">{{ a.time_slot }}</td>
+        <td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td>
+        <td>{{ a.notes[:30] if a.notes else '' }}{{ '...' if a.notes and a.notes|length > 30 else '' }}</td>
+        <td class="actions">
+            {% if a.status == 'scheduled' %}
+            <a href="/admin/appointments/complete/{{ a.appointment_id }}" class="btn btn-sm btn-outline" title="Complete"><i class="fas fa-check"></i></a>
+            <a href="/admin/appointments/cancel/{{ a.appointment_id }}" class="btn btn-sm btn-danger" title="Cancel"><i class="fas fa-times"></i></a>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    {% if not appointments %}<tr><td colspan="8" class="empty-state">No appointments found</td></tr>{% endif %}
+    </tbody>
+</table>
+
+<div class="modal-overlay" id="addApptModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Book Appointment</h3><button class="modal-close" onclick="toggleModal('addApptModal')">&times;</button></div>
+        <form method="POST" action="/admin/appointments/add">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Patient *</label>
+                    <select name="patient_id" required>
+                        <option value="">Select Patient</option>
+                        {% for p in patients %}<option value="{{ p.patient_id }}">{{ p.name }} (ID: {{ p.patient_id }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Doctor *</label>
+                    <select name="doctor_id" required>
+                        <option value="">Select Doctor</option>
+                        {% for d in doctors %}<option value="{{ d.doctor_id }}">{{ d.name }} - {{ d.specialization }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Date *</label><input type="date" name="appointment_date" required></div>
+                <div class="form-group"><label>Time Slot *</label><input type="text" name="time_slot" placeholder="09:00-09:30" required></div>
+            </div>
+            <div class="form-group"><label>Notes</label><textarea name="notes" rows="2"></textarea></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Book Appointment</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}

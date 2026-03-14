@@ -1,0 +1,78 @@
+{% extends "admin_base.html" %}
+{% block title %}Pharmacy - MediVault{% endblock %}
+{% block page_title %}Pharmacy{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h3>Medicine Inventory</h3>
+    <button class="btn btn-primary" onclick="toggleModal('addMedModal')"><i class="fas fa-plus"></i> Add Medicine</button>
+</div>
+
+<table class="data-table">
+    <thead><tr><th>ID</th><th>Name</th><th>Qty</th><th>Price</th><th>Expiry</th><th>Supplier</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for m in medicines %}
+    <tr>
+        <td class="tabular">{{ m.medicine_id }}</td>
+        <td>{{ m.name }}</td>
+        <td class="tabular">{{ m.quantity }}</td>
+        <td class="tabular">${{ "%.2f"|format(m.price) }}</td>
+        <td class="tabular">{{ m.expiry_date if m.expiry_date else 'N/A' }}</td>
+        <td>{{ m.supplier }}</td>
+        <td class="actions">
+            <button class="btn btn-sm btn-outline" onclick="editMed({{ m.medicine_id }}, '{{ m.name }}', {{ m.quantity }}, {{ m.price }}, '{{ m.expiry_date if m.expiry_date else '' }}', '{{ m.supplier }}')"><i class="fas fa-edit"></i></button>
+            <a href="/admin/pharmacy/delete/{{ m.medicine_id }}" class="btn btn-sm btn-danger" onclick="return confirm('Delete?')"><i class="fas fa-trash"></i></a>
+        </td>
+    </tr>
+    {% endfor %}
+    {% if not medicines %}<tr><td colspan="7" class="empty-state">No medicines found</td></tr>{% endif %}
+    </tbody>
+</table>
+
+<div class="modal-overlay" id="addMedModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Add Medicine</h3><button class="modal-close" onclick="toggleModal('addMedModal')">&times;</button></div>
+        <form method="POST" action="/admin/pharmacy/add">
+            <div class="form-row">
+                <div class="form-group"><label>Name *</label><input type="text" name="name" required></div>
+                <div class="form-group"><label>Quantity</label><input type="number" name="quantity" min="0" value="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Price</label><input type="number" name="price" step="0.01" min="0" value="0"></div>
+                <div class="form-group"><label>Expiry Date</label><input type="date" name="expiry_date"></div>
+            </div>
+            <div class="form-group"><label>Supplier</label><input type="text" name="supplier"></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save Medicine</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay" id="editMedModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Edit Medicine</h3><button class="modal-close" onclick="toggleModal('editMedModal')">&times;</button></div>
+        <form method="POST" id="editMedForm">
+            <div class="form-row">
+                <div class="form-group"><label>Name</label><input type="text" name="name" id="edit_m_name"></div>
+                <div class="form-group"><label>Quantity</label><input type="number" name="quantity" id="edit_m_qty" min="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Price</label><input type="number" name="price" id="edit_m_price" step="0.01" min="0"></div>
+                <div class="form-group"><label>Expiry Date</label><input type="date" name="expiry_date" id="edit_m_expiry"></div>
+            </div>
+            <div class="form-group"><label>Supplier</label><input type="text" name="supplier" id="edit_m_supplier"></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Update</button></div>
+        </form>
+    </div>
+</div>
+
+<script>
+function editMed(id, name, qty, price, expiry, supplier) {
+    document.getElementById('editMedForm').action = '/admin/pharmacy/edit/' + id;
+    document.getElementById('edit_m_name').value = name;
+    document.getElementById('edit_m_qty').value = qty;
+    document.getElementById('edit_m_price').value = price;
+    document.getElementById('edit_m_expiry').value = expiry;
+    document.getElementById('edit_m_supplier').value = supplier;
+    toggleModal('editMedModal');
+}
+</script>
+{% endblock %}

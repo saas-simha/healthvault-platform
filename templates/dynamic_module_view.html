@@ -1,0 +1,54 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ module.name }} - MediVault{% endblock %}
+{% block page_title %}{{ module.name }}{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h3>{{ module.name }} Records</h3>
+    <button class="btn btn-primary" onclick="toggleModal('addRecordModal')"><i class="fas fa-plus"></i> Add Record</button>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            {% for f in module.fields %}<th>{{ f.field_name }}</th>{% endfor %}
+            <th>Created</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for r in records %}
+    <tr>
+        <td class="tabular">{{ r.record_id }}</td>
+        {% for f in module.fields %}<td>{{ r.data.get(f.field_name, '') }}</td>{% endfor %}
+        <td class="tabular">{{ r.created_date.strftime('%Y-%m-%d') if r.created_date else '' }}</td>
+        <td class="actions">
+            <a href="/admin/dynamic-modules/{{ module.module_id }}/delete/{{ r.record_id }}" class="btn btn-sm btn-danger" onclick="return confirm('Delete?')"><i class="fas fa-trash"></i></a>
+        </td>
+    </tr>
+    {% endfor %}
+    {% if not records %}<tr><td colspan="{{ module.fields|length + 3 }}" class="empty-state">No records</td></tr>{% endif %}
+    </tbody>
+</table>
+
+<div class="modal-overlay" id="addRecordModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Add Record</h3><button class="modal-close" onclick="toggleModal('addRecordModal')">&times;</button></div>
+        <form method="POST" action="/admin/dynamic-modules/{{ module.module_id }}/add">
+            {% for f in module.fields %}
+            <div class="form-group">
+                <label>{{ f.field_name }}{% if f.is_required %} *{% endif %}</label>
+                {% if f.field_type == 'textarea' %}
+                <textarea name="{{ f.field_name }}" rows="3" {% if f.is_required %}required{% endif %}></textarea>
+                {% else %}
+                <input type="{{ f.field_type }}" name="{{ f.field_name }}" {% if f.is_required %}required{% endif %}>
+                {% endif %}
+            </div>
+            {% endfor %}
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save Record</button></div>
+        </form>
+    </div>
+</div>
+
+<a href="/admin/dynamic-modules" class="btn btn-outline" style="margin-top:1rem;"><i class="fas fa-arrow-left"></i> Back to Modules</a>
+{% endblock %}

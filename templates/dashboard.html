@@ -1,0 +1,111 @@
+{% extends "admin_base.html" %}
+{% block title %}Dashboard - MediVault{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block admin_content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-users"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.patients }}</span>
+            <span class="stat-label">Patients</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-user-md"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.doctors }}</span>
+            <span class="stat-label">Doctors</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-calendar-check"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.appointments }}</span>
+            <span class="stat-label">Appointments</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-file-invoice-dollar"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.bills }}</span>
+            <span class="stat-label">Bills</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-pills"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.medicines }}</span>
+            <span class="stat-label">Medicines</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-prescription"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.prescriptions }}</span>
+            <span class="stat-label">Prescriptions</span>
+        </div>
+    </div>
+    <div class="stat-card stat-highlight">
+        <div class="stat-icon"><i class="fas fa-clock"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.pending_appointments }}</span>
+            <span class="stat-label">Pending Appts</span>
+        </div>
+    </div>
+    <div class="stat-card stat-highlight">
+        <div class="stat-icon"><i class="fas fa-exclamation-circle"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.pending_bills }}</span>
+            <span class="stat-label">Pending Bills</span>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <h3>Recent Patients</h3>
+            <a href="/admin/patients" class="btn btn-sm">View All</a>
+        </div>
+        <table class="data-table">
+            <thead><tr><th>ID</th><th>Name</th><th>Age</th><th>Blood Group</th><th>Phone</th></tr></thead>
+            <tbody>
+            {% for p in recent_patients %}
+            <tr>
+                <td class="tabular">{{ p.patient_id }}</td>
+                <td>{{ p.name }}</td>
+                <td class="tabular">{{ p.age }}</td>
+                <td>{{ p.blood_group }}</td>
+                <td class="tabular">{{ p.phone }}</td>
+            </tr>
+            {% endfor %}
+            {% if not recent_patients %}
+            <tr><td colspan="5" class="empty-state">No patients registered yet</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+    <div class="panel">
+        <div class="panel-header">
+            <h3>Recent Appointments</h3>
+            <a href="/admin/appointments" class="btn btn-sm">View All</a>
+        </div>
+        <table class="data-table">
+            <thead><tr><th>ID</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
+            <tbody>
+            {% for a in recent_appointments %}
+            <tr>
+                <td class="tabular">{{ a.appointment_id }}</td>
+                <td class="tabular">{{ a.appointment_date }}</td>
+                <td class="tabular">{{ a.time_slot }}</td>
+                <td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td>
+            </tr>
+            {% endfor %}
+            {% if not recent_appointments %}
+            <tr><td colspan="4" class="empty-state">No appointments yet</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

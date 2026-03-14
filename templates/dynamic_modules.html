@@ -1,0 +1,68 @@
+{% extends "admin_base.html" %}
+{% block title %}Dynamic Modules - MediVault{% endblock %}
+{% block page_title %}Dynamic Modules{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h3>Module Builder</h3>
+    <button class="btn btn-primary" onclick="toggleModal('addModuleModal')"><i class="fas fa-plus"></i> Create Module</button>
+</div>
+
+<div class="module-grid">
+    {% for m in modules %}
+    <div class="module-card">
+        <div class="module-card-header">
+            <h4><i class="fas fa-cube"></i> {{ m.name }}</h4>
+            <a href="/admin/dynamic-modules/delete/{{ m.module_id }}" class="btn btn-sm btn-danger" onclick="return confirm('Delete module and all records?')"><i class="fas fa-trash"></i></a>
+        </div>
+        <p>{{ m.description or 'No description' }}</p>
+        <div class="module-fields">
+            {% for f in m.fields %}
+            <span class="field-tag">{{ f.field_name }} ({{ f.field_type }}){% if f.is_required %} *{% endif %}</span>
+            {% endfor %}
+        </div>
+        <a href="/admin/dynamic-modules/{{ m.module_id }}" class="btn btn-sm btn-outline">View Records</a>
+    </div>
+    {% endfor %}
+    {% if not modules %}
+    <div class="empty-state-large">
+        <i class="fas fa-cubes"></i>
+        <p>No dynamic modules created yet. Create one to get started.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="modal-overlay" id="addModuleModal">
+    <div class="modal modal-lg">
+        <div class="modal-header"><h3>Create Dynamic Module</h3><button class="modal-close" onclick="toggleModal('addModuleModal')">&times;</button></div>
+        <form method="POST" action="/admin/dynamic-modules/create">
+            <div class="form-row">
+                <div class="form-group"><label>Module Name *</label><input type="text" name="name" required placeholder="e.g., Laboratory, Radiology"></div>
+                <div class="form-group"><label>Description</label><input type="text" name="description" placeholder="Brief description"></div>
+            </div>
+            <h4>Fields</h4>
+            <div id="moduleFields">
+                <div class="form-row module-field">
+                    <div class="form-group"><label>Field Name</label><input type="text" name="field_name_0" placeholder="Field name"></div>
+                    <div class="form-group"><label>Type</label><select name="field_type_0"><option>text</option><option>number</option><option>date</option><option>email</option><option>textarea</option></select></div>
+                    <div class="form-group"><label>Required</label><input type="checkbox" name="field_required_0" value="1"></div>
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" onclick="addModuleField()"><i class="fas fa-plus"></i> Add Field</button>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Create Module</button></div>
+        </form>
+    </div>
+</div>
+
+<script>
+let fieldCount = 1;
+function addModuleField() {
+    const i = fieldCount++;
+    const html = `<div class="form-row module-field">
+        <div class="form-group"><input type="text" name="field_name_${i}" placeholder="Field name"></div>
+        <div class="form-group"><select name="field_type_${i}"><option>text</option><option>number</option><option>date</option><option>email</option><option>textarea</option></select></div>
+        <div class="form-group"><input type="checkbox" name="field_required_${i}" value="1"></div>
+    </div>`;
+    document.getElementById('moduleFields').insertAdjacentHTML('beforeend', html);
+}
+</script>
+{% endblock %}

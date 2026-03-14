@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MediVault Admin{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body class="admin-body" data-theme="light">
+    <div class="admin-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <i class="fas fa-shield-alt"></i>
+                <span class="sidebar-brand">MediVault</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="/admin/dashboard" class="nav-item {% if request.path == '/admin/dashboard' %}active{% endif %}">
+                    <i class="fas fa-tachometer-alt"></i><span>Dashboard</span>
+                </a>
+                <a href="/admin/patients" class="nav-item {% if '/admin/patients' in request.path %}active{% endif %}">
+                    <i class="fas fa-users"></i><span>Patients</span>
+                </a>
+                <a href="/admin/doctors" class="nav-item {% if '/admin/doctors' in request.path %}active{% endif %}">
+                    <i class="fas fa-user-md"></i><span>Doctors</span>
+                </a>
+                <a href="/admin/appointments" class="nav-item {% if '/admin/appointments' in request.path %}active{% endif %}">
+                    <i class="fas fa-calendar-check"></i><span>Appointments</span>
+                </a>
+                <a href="/admin/billing" class="nav-item {% if '/admin/billing' in request.path %}active{% endif %}">
+                    <i class="fas fa-file-invoice-dollar"></i><span>Billing</span>
+                </a>
+                <a href="/admin/pharmacy" class="nav-item {% if '/admin/pharmacy' in request.path %}active{% endif %}">
+                    <i class="fas fa-pills"></i><span>Pharmacy</span>
+                </a>
+                <a href="/admin/prescriptions" class="nav-item {% if '/admin/prescriptions' in request.path %}active{% endif %}">
+                    <i class="fas fa-prescription"></i><span>Prescriptions</span>
+                </a>
+                <div class="nav-divider"></div>
+                <a href="/admin/api-logs" class="nav-item {% if '/admin/api-logs' in request.path %}active{% endif %}">
+                    <i class="fas fa-list-alt"></i><span>API Logs</span>
+                </a>
+                <a href="/admin/system-health" class="nav-item {% if '/admin/system-health' in request.path %}active{% endif %}">
+                    <i class="fas fa-heartbeat"></i><span>System Health</span>
+                </a>
+                <a href="/admin/sql" class="nav-item {% if '/admin/sql' in request.path %}active{% endif %}">
+                    <i class="fas fa-database"></i><span>SQL Workbench</span>
+                </a>
+                <a href="/admin/dynamic-modules" class="nav-item {% if '/admin/dynamic-modules' in request.path %}active{% endif %}">
+                    <i class="fas fa-cubes"></i><span>Dynamic Modules</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/logout" class="nav-item"><i class="fas fa-sign-out-alt"></i><span>Logout</span></a>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="top-bar">
+                <button class="sidebar-toggle" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+                <h2 class="page-title">{% block page_title %}{% endblock %}</h2>
+                <div class="top-bar-actions">
+                    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme"><i class="fas fa-moon"></i></button>
+                    <span class="admin-badge"><i class="fas fa-user-shield"></i> {{ session.user }}</span>
+                </div>
+            </header>
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="alerts-container">
+                {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+            <div class="content-area">
+                {% block admin_content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
