@@ -3,16 +3,12 @@ description: "Uploads project files to cPanel using FTP via LFTP"
 
 inputs:
   server:
-    description: "FTP server address"
     required: true
   username:
-    description: "FTP username"
     required: true
   password:
-    description: "FTP password"
     required: true
   path:
-    description: "Remote deployment path"
     required: true
 
 runs:
@@ -24,21 +20,12 @@ runs:
         sudo apt-get install lftp -y
       shell: bash
 
-    - name: Deploy dist folder via FTP
+    - name: Deploy project
       run: |
         lftp -c "
           set ssl:verify-certificate no;
-          set ftp:ssl-allow yes;
-          set cmd:fail-exit yes;
           open -u ${{ inputs.username }},${{ inputs.password }} ${{ inputs.server }};
-          mkdir -p ${{ inputs.path }};
-          cd ${{ inputs.path }};
-          mirror -R \
-            --delete \
-            --delete-first \
-            --parallel=5 \
-            --verbose=2 \
-            ./dist/ .;
+          mirror -R --delete --parallel=5 ./ ${{ inputs.path }};
           bye
         "
       shell: bash
