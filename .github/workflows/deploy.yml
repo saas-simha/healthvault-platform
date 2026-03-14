@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Create .env file
@@ -20,8 +20,8 @@ jobs:
           echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
           echo "API_KEY=${{ secrets.API_KEY }}" >> .env
 
-      - name: Deploy via Custom FTP Action
-        uses: ./.github/actions/ftp-deploy
+      - name: Deploy using root action.yml
+        uses: ./
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
