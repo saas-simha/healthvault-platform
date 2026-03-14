@@ -1,0 +1,40 @@
+{% extends "admin_base.html" %}
+{% block title %}SQL Workbench - MediVault{% endblock %}
+{% block page_title %}SQL Workbench{% endblock %}
+{% block admin_content %}
+<div class="panel">
+    <div class="panel-header"><h3>Execute SQL Query</h3></div>
+    <form method="POST" action="/admin/sql">
+        <div class="form-group">
+            <textarea name="query" rows="5" class="sql-editor" placeholder="SELECT * FROM patients LIMIT 10;">{{ query }}</textarea>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary"><i class="fas fa-play"></i> Execute</button>
+            <span class="sql-note">Allowed: SELECT, INSERT, UPDATE, DELETE, CREATE TABLE, ALTER TABLE. Blocked: DROP, TRUNCATE, GRANT, REVOKE.</span>
+        </div>
+    </form>
+</div>
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+{% if result is not none %}
+<div class="panel">
+    <div class="panel-header"><h3>Results ({{ result|length }} rows)</h3></div>
+    <div class="table-responsive">
+        <table class="data-table">
+            {% if columns %}
+            <thead><tr>{% for col in columns %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+            {% endif %}
+            <tbody>
+            {% for row in result %}
+            <tr>{% for cell in row %}<td class="monospace">{{ cell }}</td>{% endfor %}</tr>
+            {% endfor %}
+            {% if not result %}<tr><td colspan="{{ columns|length if columns else 1 }}" class="empty-state">No results</td></tr>{% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

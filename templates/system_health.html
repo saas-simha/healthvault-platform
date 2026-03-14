@@ -1,0 +1,41 @@
+{% extends "admin_base.html" %}
+{% block title %}System Health - MediVault{% endblock %}
+{% block page_title %}System Health{% endblock %}
+{% block admin_content %}
+<div class="dashboard-grid">
+    <div class="panel">
+        <div class="panel-header"><h3>Health Records</h3></div>
+        <table class="data-table">
+            <thead><tr><th>Timestamp</th><th>Status</th><th>Details</th></tr></thead>
+            <tbody>
+            {% for h in health_records %}
+            <tr>
+                <td class="tabular">{{ h.timestamp.strftime('%Y-%m-%d %H:%M:%S') if h.timestamp else '' }}</td>
+                <td><span class="badge badge-{{ h.status|lower }}">{{ h.status }}</span></td>
+                <td>{{ h.details }}</td>
+            </tr>
+            {% endfor %}
+            {% if not health_records %}<tr><td colspan="3" class="empty-state">No records</td></tr>{% endif %}
+            </tbody>
+        </table>
+    </div>
+    <div class="panel">
+        <div class="panel-header"><h3>Audit Trail</h3></div>
+        <table class="data-table">
+            <thead><tr><th>Timestamp</th><th>Action</th><th>Entity</th><th>User</th><th>Details</th></tr></thead>
+            <tbody>
+            {% for a in audit_records %}
+            <tr>
+                <td class="tabular">{{ a.timestamp.strftime('%Y-%m-%d %H:%M:%S') if a.timestamp else '' }}</td>
+                <td>{{ a.action }}</td>
+                <td>{{ a.entity_type }} #{{ a.entity_id }}</td>
+                <td>{{ a.user }}</td>
+                <td>{{ a.details[:50] if a.details else '' }}</td>
+            </tr>
+            {% endfor %}
+            {% if not audit_records %}<tr><td colspan="5" class="empty-state">No audit records</td></tr>{% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

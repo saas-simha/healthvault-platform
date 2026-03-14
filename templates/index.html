@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}MediVault - Clinical Data Integrity{% endblock %}
+{% block body_class %}index-page{% endblock %}
+{% block content %}
+<div class="index-container">
+    <nav class="index-nav">
+        <div class="index-nav-brand">
+            <i class="fas fa-shield-alt"></i>
+            <span>MediVault</span>
+        </div>
+        <a href="/login" class="btn btn-primary">Admin Login</a>
+    </nav>
+    <section class="index-hero">
+        <h1>Clinical Data Integrity.</h1>
+        <p class="index-subtitle">Enterprise healthcare data platform for centralized patient lifecycle management with a developer-first API core.</p>
+        <div class="index-cta">
+            <a href="/login" class="btn btn-primary btn-lg">Access Dashboard</a>
+            <a href="/api/health" class="btn btn-outline btn-lg" target="_blank">API Health Check</a>
+        </div>
+    </section>
+    <section class="index-features">
+        <div class="feature-card">
+            <i class="fas fa-users"></i>
+            <h3>Patient Management</h3>
+            <p>Complete patient lifecycle tracking with medical history, blood groups, and demographic data.</p>
+        </div>
+        <div class="feature-card">
+            <i class="fas fa-user-md"></i>
+            <h3>Doctor & Scheduling</h3>
+            <p>Manage doctor profiles, specializations, and appointment scheduling with conflict prevention.</p>
+        </div>
+        <div class="feature-card">
+            <i class="fas fa-calendar-check"></i>
+            <h3>Appointments</h3>
+            <p>Real-time appointment booking with double-booking prevention and status management.</p>
+        </div>
+        <div class="feature-card">
+            <i class="fas fa-file-invoice-dollar"></i>
+            <h3>Billing System</h3>
+            <p>Generate and track bills with multiple payment methods and status tracking.</p>
+        </div>
+        <div class="feature-card">
+            <i class="fas fa-pills"></i>
+            <h3>Pharmacy Inventory</h3>
+            <p>Track medicines, quantities, pricing, expiry dates, and supplier information.</p>
+        </div>
+        <div class="feature-card">
+            <i class="fas fa-code"></i>
+            <h3>REST API</h3>
+            <p>Full CRUD API with key-based authentication, request logging, and Postman collection.</p>
+        </div>
+    </section>
+    <section class="index-api-section">
+        <h2>API-First Architecture</h2>
+        <p>Every operation available through the admin UI is also accessible via REST API. Integrate MediVault with any external system using standard HTTP requests.</p>
+        <div class="api-example">
+            <div class="api-code">
+                <div class="api-code-header">
+                    <span class="api-method">GET</span>
+                    <span>/api/health</span>
+                </div>
+                <pre>{
+  "status": "OK",
+  "application": "MediVault",
+  "database": "connected",
+  "timestamp": "2025-01-01T00:00:00"
+}</pre>
+            </div>
+        </div>
+    </section>
+    <footer class="index-footer">
+        <p>&copy; 2025 MediVault. Clinical Data Integrity.</p>
+    </footer>
+</div>
+{% endblock %}

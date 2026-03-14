@@ -1,0 +1,88 @@
+{% extends "admin_base.html" %}
+{% block title %}Doctors - MediVault{% endblock %}
+{% block page_title %}Doctors{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h3>Doctor Records</h3>
+    <button class="btn btn-primary" onclick="toggleModal('addDoctorModal')"><i class="fas fa-plus"></i> Add Doctor</button>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr><th>ID</th><th>Name</th><th>Specialization</th><th>Department</th><th>Experience</th><th>Phone</th><th>Email</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+    {% for d in doctors %}
+    <tr>
+        <td class="tabular">{{ d.doctor_id }}</td>
+        <td>{{ d.name }}</td>
+        <td>{{ d.specialization }}</td>
+        <td>{{ d.department }}</td>
+        <td class="tabular">{{ d.experience }} yrs</td>
+        <td class="tabular">{{ d.phone }}</td>
+        <td>{{ d.email }}</td>
+        <td class="actions">
+            <button class="btn btn-sm btn-outline" onclick="editDoctor({{ d.doctor_id }}, '{{ d.name }}', '{{ d.specialization }}', '{{ d.department }}', {{ d.experience or 0 }}, '{{ d.phone }}', '{{ d.email }}')"><i class="fas fa-edit"></i></button>
+            <a href="/admin/doctors/delete/{{ d.doctor_id }}" class="btn btn-sm btn-danger" onclick="return confirm('Delete this doctor?')"><i class="fas fa-trash"></i></a>
+        </td>
+    </tr>
+    {% endfor %}
+    {% if not doctors %}<tr><td colspan="8" class="empty-state">No doctors found</td></tr>{% endif %}
+    </tbody>
+</table>
+
+<div class="modal-overlay" id="addDoctorModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Add Doctor</h3><button class="modal-close" onclick="toggleModal('addDoctorModal')">&times;</button></div>
+        <form method="POST" action="/admin/doctors/add">
+            <div class="form-row">
+                <div class="form-group"><label>Name *</label><input type="text" name="name" required></div>
+                <div class="form-group"><label>Specialization</label><input type="text" name="specialization"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Department</label><input type="text" name="department"></div>
+                <div class="form-group"><label>Experience (years)</label><input type="number" name="experience" min="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Phone</label><input type="text" name="phone"></div>
+                <div class="form-group"><label>Email</label><input type="email" name="email"></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save Doctor</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay" id="editDoctorModal">
+    <div class="modal">
+        <div class="modal-header"><h3>Edit Doctor</h3><button class="modal-close" onclick="toggleModal('editDoctorModal')">&times;</button></div>
+        <form method="POST" id="editDoctorForm">
+            <div class="form-row">
+                <div class="form-group"><label>Name</label><input type="text" name="name" id="edit_d_name"></div>
+                <div class="form-group"><label>Specialization</label><input type="text" name="specialization" id="edit_d_spec"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Department</label><input type="text" name="department" id="edit_d_dept"></div>
+                <div class="form-group"><label>Experience</label><input type="number" name="experience" id="edit_d_exp" min="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Phone</label><input type="text" name="phone" id="edit_d_phone"></div>
+                <div class="form-group"><label>Email</label><input type="email" name="email" id="edit_d_email"></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Update Doctor</button></div>
+        </form>
+    </div>
+</div>
+
+<script>
+function editDoctor(id, name, spec, dept, exp, phone, email) {
+    document.getElementById('editDoctorForm').action = '/admin/doctors/edit/' + id;
+    document.getElementById('edit_d_name').value = name;
+    document.getElementById('edit_d_spec').value = spec;
+    document.getElementById('edit_d_dept').value = dept;
+    document.getElementById('edit_d_exp').value = exp;
+    document.getElementById('edit_d_phone').value = phone;
+    document.getElementById('edit_d_email').value = email;
+    toggleModal('editDoctorModal');
+}
+</script>
+{% endblock %}

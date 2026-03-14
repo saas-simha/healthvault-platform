@@ -1,0 +1,76 @@
+{% extends "admin_base.html" %}
+{% block title %}Prescriptions - MediVault{% endblock %}
+{% block page_title %}Prescriptions{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h3>Prescription Records</h3>
+    <button class="btn btn-primary" onclick="toggleModal('addRxModal')"><i class="fas fa-plus"></i> New Prescription</button>
+</div>
+
+<table class="data-table">
+    <thead><tr><th>ID</th><th>Appointment</th><th>Doctor</th><th>Notes</th><th>Items</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for p in prescriptions %}
+    <tr>
+        <td class="tabular">{{ p.prescription_id }}</td>
+        <td class="tabular">#{{ p.appointment_id }}</td>
+        <td>{{ p.appointment.doctor.name if p.appointment and p.appointment.doctor else 'N/A' }}</td>
+        <td>{{ p.notes[:40] if p.notes else '' }}{{ '...' if p.notes and p.notes|length > 40 else '' }}</td>
+        <td class="tabular">{{ p.items|length }}</td>
+        <td class="tabular">{{ p.created_date.strftime('%Y-%m-%d') if p.created_date else '' }}</td>
+    </tr>
+    {% endfor %}
+    {% if not prescriptions %}<tr><td colspan="6" class="empty-state">No prescriptions found</td></tr>{% endif %}
+    </tbody>
+</table>
+
+<div class="modal-overlay" id="addRxModal">
+    <div class="modal modal-lg">
+        <div class="modal-header"><h3>New Prescription</h3><button class="modal-close" onclick="toggleModal('addRxModal')">&times;</button></div>
+        <form method="POST" action="/admin/prescriptions/add">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Appointment *</label>
+                    <select name="appointment_id" required>
+                        <option value="">Select Completed Appointment</option>
+                        {% for a in appointments %}<option value="{{ a.appointment_id }}">#{{ a.appointment_id }} - {{ a.patient.name if a.patient else '' }} ({{ a.appointment_date }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Doctor *</label>
+                    <select name="doctor_id" required>
+                        <option value="">Select Doctor</option>
+                        {% for d in doctors %}<option value="{{ d.doctor_id }}">{{ d.name }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-group"><label>Notes</label><textarea name="notes" rows="2"></textarea></div>
+            <h4>Prescription Items</h4>
+            <div id="rxItems">
+                <div class="form-row rx-item">
+                    <div class="form-group"><label>Medicine</label><input type="text" name="medicine_name_0" placeholder="Medicine name"></div>
+                    <div class="form-group"><label>Dosage</label><input type="text" name="dosage_0" placeholder="e.g., 500mg"></div>
+                    <div class="form-group"><label>Duration</label><input type="text" name="duration_0" placeholder="e.g., 7 days"></div>
+                    <div class="form-group"><label>Instructions</label><input type="text" name="instructions_0" placeholder="e.g., After meals"></div>
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" onclick="addRxItem()"><i class="fas fa-plus"></i> Add Item</button>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save Prescription</button></div>
+        </form>
+    </div>
+</div>
+
+<script>
+let rxItemCount = 1;
+function addRxItem() {
+    const i = rxItemCount++;
+    const html = `<div class="form-row rx-item">
+        <div class="form-group"><input type="text" name="medicine_name_${i}" placeholder="Medicine name"></div>
+        <div class="form-group"><input type="text" name="dosage_${i}" placeholder="Dosage"></div>
+        <div class="form-group"><input type="text" name="duration_${i}" placeholder="Duration"></div>
+        <div class="form-group"><input type="text" name="instructions_${i}" placeholder="Instructions"></div>
+    </div>`;
+    document.getElementById('rxItems').insertAdjacentHTML('beforeend', html);
+}
+</script>
+{% endblock %}
