@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Create .env file
@@ -20,10 +20,10 @@ jobs:
           echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
           echo "API_KEY=${{ secrets.API_KEY }}" >> .env
 
-      - name: Deploy using root action.yml
+      - name: Deploy using root action
         uses: ./
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          path: /medivault/
+          path: /medivault

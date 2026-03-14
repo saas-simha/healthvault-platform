@@ -1,31 +1,48 @@
 name: "FTP Deploy Action"
-description: "Uploads project files to cPanel using FTP via LFTP"
+description: "Uploads WSGI project files to cPanel and replaces old files"
 
 inputs:
   server:
+    description: "FTP server address"
     required: true
   username:
+    description: "FTP username"
     required: true
   password:
+    description: "FTP password"
     required: true
   path:
+    description: "Remote deployment path"
     required: true
 
 runs:
   using: "composite"
   steps:
+
     - name: Install lftp
       run: |
         sudo apt-get update
         sudo apt-get install lftp -y
       shell: bash
 
-    - name: Deploy project
+    - name: Deploy project (clean + upload)
       run: |
         lftp -c "
           set ssl:verify-certificate no;
+          set ftp:ssl-allow yes;
+          set cmd:fail-exit yes;
+
           open -u ${{ inputs.username }},${{ inputs.password }} ${{ inputs.server }};
-          mirror -R --delete --parallel=5 ./ ${{ inputs.path }};
+
+          echo 'Cleaning old files...';
+          rm -rf ${{ inputs.path }}/*;
+
+          echo 'Uploading new files...';
+          mirror -R \
+            --parallel=5 \
+            --verbose \
+            ./ ${{ inputs.path }};
+
           bye
         "
       shell: bash
