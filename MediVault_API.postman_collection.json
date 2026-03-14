@@ -1,0 +1,264 @@
+{
+	"info": {
+		"name": "MediVault API",
+		"description": "Complete API collection for MediVault Healthcare Data Platform",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{ "key": "base_url", "value": "https://yourdomain.com" },
+		{ "key": "api_key", "value": "medivault_secret_123" }
+	],
+	"item": [
+		{
+			"name": "Health",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{base_url}}/api/health"
+					}
+				}
+			]
+		},
+		{
+			"name": "Patients",
+			"item": [
+				{
+					"name": "List Patients",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/patients"
+					}
+				},
+				{
+					"name": "Get Patient",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/patients/1"
+					}
+				},
+				{
+					"name": "Create Patient",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"John Doe\",\n    \"age\": 45,\n    \"gender\": \"Male\",\n    \"phone\": \"+1-555-0199\",\n    \"blood_group\": \"O+\",\n    \"address\": \"123 Medical St\",\n    \"medical_history\": \"No known allergies\"\n}"
+						},
+						"url": "{{base_url}}/api/patients"
+					}
+				},
+				{
+					"name": "Update Patient",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"John Doe Updated\",\n    \"age\": 46\n}"
+						},
+						"url": "{{base_url}}/api/patients/1"
+					}
+				},
+				{
+					"name": "Delete Patient",
+					"request": {
+						"method": "DELETE",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/patients/1"
+					}
+				}
+			]
+		},
+		{
+			"name": "Doctors",
+			"item": [
+				{
+					"name": "List Doctors",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/doctors"
+					}
+				},
+				{
+					"name": "Get Doctor",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/doctors/1"
+					}
+				},
+				{
+					"name": "Create Doctor",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"Dr. Jane Smith\",\n    \"specialization\": \"Cardiology\",\n    \"department\": \"Cardiac Care\",\n    \"experience\": 15,\n    \"phone\": \"+1-555-0200\",\n    \"email\": \"jane.smith@hospital.com\"\n}"
+						},
+						"url": "{{base_url}}/api/doctors"
+					}
+				},
+				{
+					"name": "Update Doctor",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"experience\": 16\n}"
+						},
+						"url": "{{base_url}}/api/doctors/1"
+					}
+				},
+				{
+					"name": "Delete Doctor",
+					"request": {
+						"method": "DELETE",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/doctors/1"
+					}
+				}
+			]
+		},
+		{
+			"name": "Appointments",
+			"item": [
+				{
+					"name": "List Appointments",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/appointments"
+					}
+				},
+				{
+					"name": "Create Appointment",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"patient_id\": 1,\n    \"doctor_id\": 1,\n    \"appointment_date\": \"2025-12-15\",\n    \"time_slot\": \"09:00-09:30\",\n    \"notes\": \"Regular checkup\"\n}"
+						},
+						"url": "{{base_url}}/api/appointments"
+					}
+				}
+			]
+		},
+		{
+			"name": "Billing",
+			"item": [
+				{
+					"name": "List Bills",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/bills"
+					}
+				},
+				{
+					"name": "Create Bill",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"patient_id\": 1,\n    \"amount\": 250.00,\n    \"payment_method\": \"card\",\n    \"status\": \"pending\"\n}"
+						},
+						"url": "{{base_url}}/api/bills"
+					}
+				}
+			]
+		},
+		{
+			"name": "Pharmacy",
+			"item": [
+				{
+					"name": "List Medicines",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/medicines"
+					}
+				},
+				{
+					"name": "Create Medicine",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"Amoxicillin 500mg\",\n    \"quantity\": 100,\n    \"price\": 12.50,\n    \"expiry_date\": \"2026-06-15\",\n    \"supplier\": \"PharmaCorp\"\n}"
+						},
+						"url": "{{base_url}}/api/medicines"
+					}
+				}
+			]
+		},
+		{
+			"name": "Dynamic Modules",
+			"item": [
+				{
+					"name": "List Modules",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/modules"
+					}
+				},
+				{
+					"name": "Get Module Records",
+					"request": {
+						"method": "GET",
+						"header": [{ "key": "x-api-key", "value": "{{api_key}}" }],
+						"url": "{{base_url}}/api/modules/1/records"
+					}
+				},
+				{
+					"name": "Create Module Record",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "x-api-key", "value": "{{api_key}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"field_1\": \"value_1\",\n    \"field_2\": \"value_2\"\n}"
+						},
+						"url": "{{base_url}}/api/modules/1/records"
+					}
+				}
+			]
+		}
+	]
+}
