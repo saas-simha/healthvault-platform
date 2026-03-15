@@ -1,7 +1,10 @@
 import os
+import sys
 import datetime
 import json
 import re
+import traceback
+from urllib.parse import quote_plus
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text, inspect
@@ -19,14 +22,15 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_NAME = os.getenv("DB_NAME", "medivault")
 
-DB_CONFIG = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}"
+# URL-encode password to handle special characters
+DB_CONFIG = f"mysql+pymysql://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}/{DB_NAME}?charset=utf8mb4"
 app.config['SQLALCHEMY_DATABASE_URI'] = DB_CONFIG
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     'pool_recycle': 280,
     'pool_pre_ping': True,
-    'pool_size': 10,
-    'max_overflow': 20
+    'pool_size': 5,
+    'max_overflow': 10
 }
 
 db = SQLAlchemy(app)
@@ -373,17 +377,26 @@ def validate_medicine(data, update=False):
 # =============================================================================
 
 def initialize_database():
-    db.create_all()
-    if not User.query.filter_by(username='admin').first():
-        admin = User(username='admin', password='admin123')
-        db.session.add(admin)
+    try:
+        db.create_all()
+        if not User.query.filter_by(username='admin').first():
+            admin = User(username='admin', password='admin123')
+            db.session.add(admin)
+            db.session.commit()
+        health = SystemHealth(status='OK', details='System initialized successfully')
+        db.session.add(health)
         db.session.commit()
-    health = SystemHealth(status='OK', details='System initialized successfully')
-    db.session.add(health)
-    db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        print(f"[MediVault] Database initialization error: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
 
-with app.app_context():
-    initialize_database()
+try:
+    with app.app_context():
+        initialize_database()
+except Exception as e:
+    print(f"[MediVault] Failed to initialize database on startup: {e}", file=sys.stderr)
+    traceback.print_exc(file=sys.stderr)
 
 
 # =============================================================================
