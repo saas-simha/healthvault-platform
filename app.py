@@ -1,7 +1,10 @@
 import os
+import sys
 import datetime
 import json
 import re
+import traceback
+from urllib.parse import quote_plus
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text, inspect
@@ -19,14 +22,15 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_NAME = os.getenv("DB_NAME", "medivault")
 
-DB_CONFIG = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}"
+# URL-encode password to handle special characters
+DB_CONFIG = f"mysql+pymysql://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}/{DB_NAME}?charset=utf8mb4"
 app.config['SQLALCHEMY_DATABASE_URI'] = DB_CONFIG
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     'pool_recycle': 280,
     'pool_pre_ping': True,
-    'pool_size': 10,
-    'max_overflow': 20
+    'pool_size': 5,
+    'max_overflow': 10
 }
 
 db = SQLAlchemy(app)
