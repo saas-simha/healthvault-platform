@@ -59,7 +59,7 @@ jobs:
               --exclude-glob bun.lock \
               --exclude-glob bun.lockb \
               --exclude-glob package-lock.json \
-              ./ /medivault;
+              ./ ;
 
             # Ensure hidden runtime files are definitely uploaded (critical on some FTP servers)
             put -O /medivault .env;
