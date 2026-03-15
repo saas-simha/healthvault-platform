@@ -39,11 +39,15 @@ jobs:
             echo '=== Removing old application files ===';
             cd /medivault;
 
-            # Remove known application files/dirs (preserve server-managed dirs)
-            glob -a rm -f *.py *.txt *.json *.md *.yml *.css *.html *.cfg .env .htaccess;
+            # Remove app files only (preserve cPanel-managed dirs like api/, cgi-bin/, public/, tmp/)
+            glob -a rm -f *.py *.txt *.json *.md *.yml *.css *.html *.cfg .env .htaccess requirements.txt;
             rm -rf templates/;
             rm -rf static/;
+            rm -rf src/;
             rm -rf .github/;
+            rm -rf medivault/;
+            rm -rf dist/;
+            rm -rf build/;
 
             echo '=== Uploading fresh files ===';
             lcd $GITHUB_WORKSPACE;
@@ -56,6 +60,10 @@ jobs:
               --exclude-glob bun.lockb \
               --exclude-glob package-lock.json \
               ./ /medivault;
+
+            # Ensure hidden runtime files are definitely uploaded (critical on some FTP servers)
+            put -O /medivault .env;
+            put -O /medivault .htaccess;
 
             echo '=== Deployment complete ===';
             bye
