@@ -20,10 +20,43 @@ jobs:
           echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
           echo "API_KEY=${{ secrets.API_KEY }}" >> .env
 
-      - name: Deploy using root action
-        uses: ./
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          path: /medivault
+      - name: Install lftp
+        run: |
+          sudo apt-get update
+          sudo apt-get install lftp -y
+
+      - name: Clean remote and deploy
+        run: |
+          lftp -c "
+            set ssl:verify-certificate no;
+            set ftp:ssl-allow yes;
+            set cmd:fail-exit yes;
+            set net:max-retries 3;
+            set net:reconnect-interval-base 5;
+
+            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
+
+            echo '=== Removing old application files ===';
+            cd /medivault;
+
+            # Remove known application files/dirs (preserve server-managed dirs)
+            glob -a rm -f *.py *.txt *.json *.md *.yml *.css *.html *.cfg .env .htaccess;
+            rm -rf templates/;
+            rm -rf static/;
+            rm -rf .github/;
+
+            echo '=== Uploading fresh files ===';
+            lcd $GITHUB_WORKSPACE;
+            mirror -R \
+              --parallel=5 \
+              --verbose \
+              --exclude-glob .git/ \
+              --exclude-glob node_modules/ \
+              --exclude-glob bun.lock \
+              --exclude-glob bun.lockb \
+              --exclude-glob package-lock.json \
+              ./ /medivault;
+
+            echo '=== Deployment complete ===';
+            bye
+          "

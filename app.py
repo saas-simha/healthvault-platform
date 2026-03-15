@@ -377,17 +377,26 @@ def validate_medicine(data, update=False):
 # =============================================================================
 
 def initialize_database():
-    db.create_all()
-    if not User.query.filter_by(username='admin').first():
-        admin = User(username='admin', password='admin123')
-        db.session.add(admin)
+    try:
+        db.create_all()
+        if not User.query.filter_by(username='admin').first():
+            admin = User(username='admin', password='admin123')
+            db.session.add(admin)
+            db.session.commit()
+        health = SystemHealth(status='OK', details='System initialized successfully')
+        db.session.add(health)
         db.session.commit()
-    health = SystemHealth(status='OK', details='System initialized successfully')
-    db.session.add(health)
-    db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        print(f"[MediVault] Database initialization error: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
 
-with app.app_context():
-    initialize_database()
+try:
+    with app.app_context():
+        initialize_database()
+except Exception as e:
+    print(f"[MediVault] Failed to initialize database on startup: {e}", file=sys.stderr)
+    traceback.print_exc(file=sys.stderr)
 
 
 # =============================================================================
