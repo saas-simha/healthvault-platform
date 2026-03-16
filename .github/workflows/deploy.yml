@@ -25,43 +25,37 @@ jobs:
           sudo apt-get update
           sudo apt-get install lftp -y
 
-      - name: Clean remote and deploy
+      - name: Deploy Application
         run: |
           lftp -c "
             set ssl:verify-certificate no;
             set ftp:ssl-allow yes;
             set cmd:fail-exit yes;
-            set net:max-retries 3;
-            set net:reconnect-interval-base 5;
 
             open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
 
-            echo '=== Cleaning old files ===';
-            cd /medivault;
+            cd medivault;
 
-            glob -a rm -f *.py *.txt *.json *.md *.yml *.css *.html *.cfg *.db .env .htaccess;
-            rm -rf templates/;
-            rm -rf static/;
-            rm -rf .github/;
-            rm -rf medivault/;
-            rm -rf __pycache__/;
+            echo '=== Removing old deployment ===';
 
-            echo '=== Uploading Flask application ===';
+            rm -rf *;
+
+            echo '=== Uploading new application ===';
+
             lcd $GITHUB_WORKSPACE;
 
-            # Upload only Python application files (NOT React/Node files)
-            put -O /medivault app.py;
-            put -O /medivault passenger_wsgi.py;
-            put -O /medivault requirements.txt;
-            put -O /medivault .env;
-            put -O /medivault .htaccess;
-            put -O /medivault MediVault_API.postman_collection.json;
-            put -O /medivault MEDIVAULT_README.md;
+            put app.py;
+            put passenger_wsgi.py;
+            put requirements.txt;
+            put .env;
+            put .htaccess;
+            put MediVault_API.postman_collection.json;
+            put MEDIVAULT_README.md;
 
-            # Upload template and static directories
-            mirror -R --parallel=5 --verbose templates/ /medivault/templates/;
-            mirror -R --parallel=5 --verbose static/ /medivault/static/;
+            mirror -R templates templates;
+            mirror -R static static;
 
-            echo '=== Deployment complete ===';
+            echo '=== Deployment completed ===';
+
             bye
           "
