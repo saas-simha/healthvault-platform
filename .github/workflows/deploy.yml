@@ -1,4 +1,4 @@
-name: Deploy to cPanel
+name: Deploy MediVault to cPanel
 
 on:
   push:
@@ -9,10 +9,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Create .env file
+      - name: Create .env
         run: |
           echo "DB_HOST=${{ secrets.DB_HOST }}" > .env
           echo "DB_NAME=${{ secrets.DB_NAME }}" >> .env
@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install lftp -y
 
-      - name: Deploy Application
+      - name: Deploy to cPanel
         run: |
           lftp -c "
             set ssl:verify-certificate no;
@@ -34,28 +34,30 @@ jobs:
 
             open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
 
-            cd medivault;
+            echo '=== Cleaning previous deployment ==='
+            rm -rf medivault/*
 
-            echo '=== Removing old deployment ===';
+            echo '=== Uploading new application ==='
 
-            rm -rf *;
+            lcd $GITHUB_WORKSPACE
 
-            echo '=== Uploading new application ===';
+            mirror -R \
+              --parallel=5 \
+              --verbose \
+              --exclude-glob .git* \
+              --exclude-glob node_modules \
+              --exclude-glob .github \
+              --exclude-glob bun.lock \
+              --exclude-glob package*.json \
+              --exclude-glob vite.config.ts \
+              --exclude-glob tailwind.config.ts \
+              --exclude-glob playwright* \
+              --exclude-glob vitest* \
+              --exclude-glob *.ts \
+              --exclude-glob *.lock \
+              ./ medivault/
 
-            lcd $GITHUB_WORKSPACE;
-
-            put app.py;
-            put passenger_wsgi.py;
-            put requirements.txt;
-            put .env;
-            put .htaccess;
-            put MediVault_API.postman_collection.json;
-            put MEDIVAULT_README.md;
-
-            mirror -R templates templates;
-            mirror -R static static;
-
-            echo '=== Deployment completed ===';
+            echo '=== Deployment completed successfully ==='
 
             bye
           "
