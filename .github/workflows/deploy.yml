@@ -5,124 +5,51 @@ on:
     branches: [ main ]
 
 jobs:
-
-# ------------------------------------------------
-# 1️⃣ CHECK GITHUB WORKSPACE
-# ------------------------------------------------
-  workspace-check:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Show Workspace Files
-        run: |
-          echo "===== GITHUB WORKSPACE ====="
-          pwd
-          ls -la
-          echo "===== DIRECTORY TREE ====="
-          find . -maxdepth 2 -type d
-
-
-# ------------------------------------------------
-# 2️⃣ VERIFY SERVER BEFORE DEPLOY
-# ------------------------------------------------
-  server-check:
-    runs-on: ubuntu-latest
-    needs: workspace-check
-
-    steps:
-      - name: Install FTP Client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y lftp
-
-      - name: Check Remote Server
-        run: |
-          lftp -c "
-            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
-
-            echo '===== SERVER ROOT ====='
-            pwd
-            ls -la
-
-            echo '===== MEDIVAULT DIRECTORY ====='
-            ls -la medivault || echo 'Directory empty or not present'
-
-            bye
-          "
-
-
-# ------------------------------------------------
-# 3️⃣ CLEAN + DEPLOY
-# ------------------------------------------------
   deploy:
     runs-on: ubuntu-latest
-    needs: server-check
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Show Local Workspace
+        run: |
+          echo "===== LOCAL WORKSPACE ====="
+          pwd
+          ls -la
+
       - name: Install FTP Client
         run: |
-          sudo apt-get update
-          sudo apt-get install -y lftp
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
 
       - name: Deploy Application
         run: |
           lftp -c "
-            set ssl:verify-certificate no
-            set ftp:ssl-allow yes
-            set cmd:fail-exit yes
+            set ssl:verify-certificate no;
+            set ftp:ssl-allow yes;
+            set cmd:fail-exit yes;
 
-            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}
+            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
 
-            echo '===== CLEANING OLD DEPLOYMENT ====='
-            rm -rf medivault
-            mkdir medivault
+            echo '===== CLEAN SERVER DIRECTORY =====';
+            rm -rf medivault;
+            mkdir medivault;
 
-            echo '===== UPLOADING APPLICATION ====='
-            lcd $GITHUB_WORKSPACE
-            mirror -R --parallel=3 --verbose ./ medivault
+            echo '===== UPLOAD FILES =====';
+            lcd $GITHUB_WORKSPACE;
+            mirror -R --parallel=3 --verbose ./ medivault;
 
-            echo '===== UPLOAD COMPLETE ====='
+            echo '===== VERIFY STRUCTURE =====';
+            ls -la medivault;
 
-            bye
-          "
-
-
-# ------------------------------------------------
-# 4️⃣ VERIFY DEPLOYMENT
-# ------------------------------------------------
-  verify-deploy:
-    runs-on: ubuntu-latest
-    needs: deploy
-
-    steps:
-      - name: Install FTP Client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y lftp
-
-      - name: Verify Deployment
-        run: |
-          lftp -c "
-            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}
-
-            echo '===== FINAL SERVER STRUCTURE ====='
-            ls -la medivault
-
-            echo '===== CHECKING FOR NESTED medivault ====='
-
+            echo '===== CHECK FOR NESTED medivault =====';
             if cls -1 medivault/medivault >/dev/null 2>&1; then
-              echo 'ERROR: Nested medivault folder detected'
-              ls -R medivault
-              exit 1
-            else
-              echo 'Structure is correct'
+              echo 'ERROR: Nested medivault detected!';
+              ls -R medivault;
+              exit 1;
             fi
 
+            echo '===== DEPLOYMENT SUCCESSFUL =====';
             bye
           "
