@@ -41,7 +41,7 @@ def _try_mysql_uri():
     """Build MySQL URI from env vars. Returns URI string or None."""
     user = os.getenv("DB_USER", "")
     pwd  = os.getenv("DB_PASSWORD", "")
-    host = localhost
+    host = "localhost"
     name = os.getenv("DB_NAME", "")
     if not all([user, host, name]):
         return None
