@@ -9,10 +9,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Create .env
+      - name: Create .env file
         run: |
           echo "DB_HOST=${{ secrets.DB_HOST }}" > .env
           echo "DB_NAME=${{ secrets.DB_NAME }}" >> .env
@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install lftp -y
 
-      - name: Deploy
+      - name: Deploy to cPanel
         run: |
           lftp -c "
             set ssl:verify-certificate no;
@@ -34,23 +34,22 @@ jobs:
 
             open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
 
-            echo 'Cleaning directory...';
-            cd /;
-            rm -rf medivault;
-            mkdir medivault;
-            cd medivault;
+            echo 'Cleaning application directory...';
+            rm -rf medivault/*;
+
+            echo 'Uploading application...';
 
             lcd $GITHUB_WORKSPACE;
 
-            put app.py;
-            put passenger_wsgi.py;
-            put requirements.txt;
-            put .env;
-            put MediVault_API.postman_collection.json;
-            put MEDIVAULT_README.md;
-
-            mirror -R templates templates;
-            mirror -R static static;
+            mirror -R --parallel=5 --verbose \
+              --exclude-glob .git* \
+              --exclude-glob node_modules \
+              --exclude-glob .github \
+              --exclude-glob *.lock \
+              --exclude-glob *.ts \
+              --exclude-glob vite* \
+              --exclude-glob tailwind* \
+              ./ medivault
 
             echo 'Deployment finished';
 
