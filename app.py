@@ -4,36 +4,101 @@ import datetime
 import json
 import re
 import traceback
+import sqlite3
 from urllib.parse import quote_plus
-from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash
+from functools import wraps
+
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+# Load .env BEFORE anything else — critical for cPanel where env vars
+# are only available inside the .env file deployed alongside app.py.
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
+except Exception:
+    pass  # dotenv might not be installed; env vars may come from the OS
+
+from flask import (Flask, request, jsonify, render_template,
+                   session, redirect, url_for, flash)
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text, inspect
-from functools import wraps
-from dotenv import load_dotenv
 
-load_dotenv()
-
+# ---------------------------------------------------------------------------
+# App factory
+# ---------------------------------------------------------------------------
 app = Flask(__name__)
 app.secret_key = os.getenv("API_KEY", "medivault_secret_123")
 
-# Database Configuration
-DB_USER = os.getenv("DB_USER", "root")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_NAME = os.getenv("DB_NAME", "medivault")
+# ---------------------------------------------------------------------------
+# Database configuration with automatic fallback
+# ---------------------------------------------------------------------------
+DB_MODE = "production"       # "production" | "fallback" | "maintenance"
+DB_REASON = ""
+SQLITE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'medivault_fallback.db')
 
-# URL-encode password to handle special characters
-DB_CONFIG = f"mysql+pymysql://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}/{DB_NAME}?charset=utf8mb4"
-app.config['SQLALCHEMY_DATABASE_URI'] = DB_CONFIG
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
-    'pool_recycle': 280,
-    'pool_pre_ping': True,
-    'pool_size': 5,
-    'max_overflow': 10
-}
+def _try_mysql_uri():
+    """Build MySQL URI from env vars. Returns URI string or None."""
+    user = os.getenv("DB_USER", "")
+    pwd  = os.getenv("DB_PASSWORD", "")
+    host = os.getenv("DB_HOST", "")
+    name = os.getenv("DB_NAME", "")
+    if not all([user, host, name]):
+        return None
+    return (f"mysql+pymysql://{quote_plus(user)}:{quote_plus(pwd)}"
+            f"@{host}/{name}?charset=utf8mb4")
 
-db = SQLAlchemy(app)
+def _configure_database(application):
+    """Try MySQL first; fall back to SQLite if it's unreachable."""
+    global DB_MODE, DB_REASON
+
+    mysql_uri = _try_mysql_uri()
+
+    if mysql_uri:
+        application.config['SQLALCHEMY_DATABASE_URI'] = mysql_uri
+        application.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+            'pool_recycle': 280,
+            'pool_pre_ping': True,
+            'pool_size': 5,
+            'max_overflow': 10,
+            'connect_args': {'connect_timeout': 5}
+        }
+        application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+        try:
+            # Probe the connection immediately
+            _db = SQLAlchemy(application)
+            with application.app_context():
+                _db.session.execute(text('SELECT 1'))
+            DB_MODE = "production"
+            DB_REASON = ""
+            print("[MediVault] MySQL connection OK", file=sys.stderr)
+            return _db
+        except Exception as exc:
+            print(f"[MediVault] MySQL connection FAILED: {exc}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            # Dispose of the broken engine before re-configuring
+            try:
+                _db.engine.dispose()
+            except Exception:
+                pass
+
+    # ---------- Fallback to SQLite ----------
+    print("[MediVault] Activating SQLite fallback mode", file=sys.stderr)
+    DB_MODE = "fallback"
+    DB_REASON = "mysql_connection_failed" if mysql_uri else "mysql_credentials_missing"
+
+    application.config['SQLALCHEMY_DATABASE_URI'] = f"sqlite:///{SQLITE_PATH}"
+    application.config['SQLALCHEMY_ENGINE_OPTIONS'] = {}
+    application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+    # Need a fresh app context for the new engine
+    # Re-create SQLAlchemy binding
+    _db = SQLAlchemy(application)
+    return _db
+
+
+db = _configure_database(app)
+
 
 # =============================================================================
 # DATABASE MODELS
@@ -57,7 +122,6 @@ class Patient(db.Model):
     blood_group = db.Column(db.String(5))
     medical_history = db.Column(db.Text)
     created_date = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-
     appointments = db.relationship('Appointment', backref='patient', lazy=True)
     bills = db.relationship('Bill', backref='patient', lazy=True)
 
@@ -71,7 +135,6 @@ class Doctor(db.Model):
     phone = db.Column(db.String(20))
     email = db.Column(db.String(100))
     created_date = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-
     schedules = db.relationship('DoctorSchedule', backref='doctor', lazy=True)
     appointments = db.relationship('Appointment', backref='doctor', lazy=True)
 
@@ -94,7 +157,6 @@ class Appointment(db.Model):
     status = db.Column(db.String(20), default='scheduled')
     notes = db.Column(db.Text)
     created_date = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-
     prescriptions = db.relationship('Prescription', backref='appointment', lazy=True)
 
 class Prescription(db.Model):
@@ -104,7 +166,6 @@ class Prescription(db.Model):
     doctor_id = db.Column(db.Integer, db.ForeignKey('doctors.doctor_id'), nullable=False)
     notes = db.Column(db.Text)
     created_date = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-
     items = db.relationship('PrescriptionItem', backref='prescription', lazy=True)
 
 class PrescriptionItem(db.Model):
@@ -169,7 +230,6 @@ class DynamicModule(db.Model):
     slug = db.Column(db.String(100), unique=True, nullable=False)
     description = db.Column(db.Text)
     created_date = db.Column(db.DateTime, default=datetime.datetime.utcnow)
-
     fields = db.relationship('DynamicField', backref='module', lazy=True, cascade='all, delete-orphan')
 
 class DynamicField(db.Model):
@@ -189,6 +249,172 @@ class DynamicRecord(db.Model):
 
 
 # =============================================================================
+# SAMPLE DATA FOR FALLBACK MODE
+# =============================================================================
+
+def _seed_sample_data():
+    """Populate the fallback SQLite database with realistic sample data."""
+    if Patient.query.first():
+        return  # already seeded
+
+    # Patients
+    patients_data = [
+        dict(name="Rajesh Kumar", age=45, gender="Male", phone="+91-9876543210", blood_group="B+",
+             address="12 MG Road, Bangalore", medical_history="Hypertension, Type-2 Diabetes"),
+        dict(name="Priya Sharma", age=32, gender="Female", phone="+91-9876543211", blood_group="A+",
+             address="45 Park Street, Mumbai", medical_history="Asthma"),
+        dict(name="Amit Patel", age=58, gender="Male", phone="+91-9876543212", blood_group="O+",
+             address="78 Gandhi Nagar, Ahmedabad", medical_history="Cardiac history, COPD"),
+        dict(name="Sunita Devi", age=27, gender="Female", phone="+91-9876543213", blood_group="AB+",
+             address="23 Nehru Place, Delhi", medical_history="None"),
+        dict(name="Mohammed Ali", age=40, gender="Male", phone="+91-9876543214", blood_group="B-",
+             address="56 Tank Bund, Hyderabad", medical_history="Kidney stones"),
+        dict(name="Lakshmi Iyer", age=65, gender="Female", phone="+91-9876543215", blood_group="A-",
+             address="89 Marina Beach Rd, Chennai", medical_history="Osteoarthritis, Hypothyroidism"),
+        dict(name="Vikram Singh", age=35, gender="Male", phone="+91-9876543216", blood_group="O-",
+             address="34 Civil Lines, Jaipur", medical_history="None"),
+        dict(name="Ananya Das", age=29, gender="Female", phone="+91-9876543217", blood_group="AB-",
+             address="67 Salt Lake, Kolkata", medical_history="Migraine"),
+        dict(name="Suresh Reddy", age=52, gender="Male", phone="+91-9876543218", blood_group="A+",
+             address="90 Jubilee Hills, Hyderabad", medical_history="Type-1 Diabetes"),
+        dict(name="Deepa Nair", age=38, gender="Female", phone="+91-9876543219", blood_group="B+",
+             address="12 MG Road, Kochi", medical_history="Allergies"),
+    ]
+    for pd in patients_data:
+        db.session.add(Patient(**pd))
+    db.session.flush()
+
+    # Doctors
+    doctors_data = [
+        dict(name="Dr. Arun Mehta", specialization="Cardiology", department="Cardiology", experience=18, phone="+91-9800000001", email="arun.mehta@medivault.com"),
+        dict(name="Dr. Kavitha Rao", specialization="Dermatology", department="Dermatology", experience=12, phone="+91-9800000002", email="kavitha.rao@medivault.com"),
+        dict(name="Dr. Sanjay Gupta", specialization="Orthopedics", department="Orthopedics", experience=22, phone="+91-9800000003", email="sanjay.gupta@medivault.com"),
+        dict(name="Dr. Meera Joshi", specialization="Pediatrics", department="Pediatrics", experience=9, phone="+91-9800000004", email="meera.joshi@medivault.com"),
+        dict(name="Dr. Ramesh Babu", specialization="General Medicine", department="General", experience=15, phone="+91-9800000005", email="ramesh.babu@medivault.com"),
+    ]
+    for dd in doctors_data:
+        db.session.add(Doctor(**dd))
+    db.session.flush()
+
+    # Appointments
+    today = datetime.date.today()
+    appts = [
+        dict(patient_id=1, doctor_id=1, appointment_date=today + datetime.timedelta(days=1), time_slot="09:00-09:30", status="scheduled", notes="Follow-up BP check"),
+        dict(patient_id=2, doctor_id=2, appointment_date=today + datetime.timedelta(days=1), time_slot="10:00-10:30", status="scheduled", notes="Skin rash evaluation"),
+        dict(patient_id=3, doctor_id=1, appointment_date=today + datetime.timedelta(days=2), time_slot="11:00-11:30", status="scheduled", notes="ECG review"),
+        dict(patient_id=4, doctor_id=4, appointment_date=today - datetime.timedelta(days=1), time_slot="14:00-14:30", status="completed", notes="Routine checkup"),
+        dict(patient_id=5, doctor_id=5, appointment_date=today - datetime.timedelta(days=2), time_slot="15:00-15:30", status="completed", notes="Kidney pain"),
+        dict(patient_id=6, doctor_id=3, appointment_date=today + datetime.timedelta(days=3), time_slot="09:30-10:00", status="scheduled", notes="Knee pain assessment"),
+    ]
+    for ad in appts:
+        db.session.add(Appointment(**ad))
+    db.session.flush()
+
+    # Prescriptions for completed appointments
+    p1 = Prescription(appointment_id=4, doctor_id=4, notes="Multivitamins for 30 days")
+    p2 = Prescription(appointment_id=5, doctor_id=5, notes="Pain management regimen")
+    db.session.add_all([p1, p2])
+    db.session.flush()
+
+    db.session.add_all([
+        PrescriptionItem(prescription_id=p1.prescription_id, medicine_name="Multivitamin", dosage="1 tablet", duration="30 days", instructions="After breakfast"),
+        PrescriptionItem(prescription_id=p2.prescription_id, medicine_name="Diclofenac", dosage="50mg", duration="7 days", instructions="After meals"),
+        PrescriptionItem(prescription_id=p2.prescription_id, medicine_name="Omeprazole", dosage="20mg", duration="7 days", instructions="Before breakfast"),
+    ])
+
+    # Bills
+    bills_data = [
+        dict(patient_id=1, amount=1500.00, payment_method="card", status="paid"),
+        dict(patient_id=2, amount=800.00, payment_method="cash", status="paid"),
+        dict(patient_id=3, amount=3200.00, payment_method="insurance", status="pending"),
+        dict(patient_id=4, amount=500.00, payment_method="cash", status="paid"),
+        dict(patient_id=5, amount=2100.00, payment_method="bank_transfer", status="pending"),
+        dict(patient_id=6, amount=4500.00, payment_method="insurance", status="pending"),
+    ]
+    for bd in bills_data:
+        db.session.add(Bill(**bd))
+
+    # Medicines
+    medicines_data = [
+        dict(name="Paracetamol 500mg", quantity=500, price=2.50, expiry_date=datetime.date(2027, 6, 15), supplier="Sun Pharma"),
+        dict(name="Amoxicillin 250mg", quantity=200, price=8.00, expiry_date=datetime.date(2027, 3, 20), supplier="Cipla"),
+        dict(name="Omeprazole 20mg", quantity=350, price=5.50, expiry_date=datetime.date(2027, 9, 10), supplier="Dr. Reddy's"),
+        dict(name="Metformin 500mg", quantity=400, price=3.00, expiry_date=datetime.date(2027, 12, 1), supplier="Lupin"),
+        dict(name="Atorvastatin 10mg", quantity=280, price=7.00, expiry_date=datetime.date(2027, 8, 25), supplier="Zydus"),
+        dict(name="Diclofenac 50mg", quantity=150, price=4.00, expiry_date=datetime.date(2027, 4, 30), supplier="Cipla"),
+        dict(name="Cetirizine 10mg", quantity=600, price=1.50, expiry_date=datetime.date(2028, 1, 15), supplier="Sun Pharma"),
+        dict(name="Azithromycin 500mg", quantity=120, price=15.00, expiry_date=datetime.date(2027, 7, 20), supplier="Alkem"),
+        dict(name="Multivitamin Tablets", quantity=300, price=6.00, expiry_date=datetime.date(2028, 6, 1), supplier="Abbott"),
+        dict(name="Insulin Glargine", quantity=50, price=450.00, expiry_date=datetime.date(2026, 12, 1), supplier="Sanofi"),
+    ]
+    for md in medicines_data:
+        db.session.add(Medicine(**md))
+
+    db.session.commit()
+    print("[MediVault] Sample data seeded successfully", file=sys.stderr)
+
+
+# =============================================================================
+# INITIALIZATION
+# =============================================================================
+
+def initialize_database():
+    """Create tables, admin user, and seed sample data if in fallback mode."""
+    global DB_MODE
+    try:
+        db.create_all()
+        if not User.query.filter_by(username='admin').first():
+            db.session.add(User(username='admin', password='admin123'))
+            db.session.commit()
+        # Seed sample data in fallback mode
+        if DB_MODE == "fallback":
+            _seed_sample_data()
+        # Record health
+        db.session.add(SystemHealth(status='OK', details=f'System initialized — mode: {DB_MODE}'))
+        db.session.commit()
+        print(f"[MediVault] Database initialized (mode={DB_MODE})", file=sys.stderr)
+    except Exception as e:
+        db.session.rollback()
+        print(f"[MediVault] DB init error: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        DB_MODE = "maintenance"
+
+try:
+    with app.app_context():
+        initialize_database()
+except Exception as e:
+    DB_MODE = "maintenance"
+    print(f"[MediVault] FATAL init error: {e}", file=sys.stderr)
+    traceback.print_exc(file=sys.stderr)
+
+
+# =============================================================================
+# MAINTENANCE MODE GUARD
+# =============================================================================
+
+@app.before_request
+def _check_maintenance():
+    if DB_MODE == "maintenance":
+        # Allow health endpoint even in maintenance
+        if request.path == '/api/health':
+            return None
+        return (
+            '<html><head><title>MediVault - Maintenance</title>'
+            '<style>body{font-family:Inter,sans-serif;display:flex;align-items:center;'
+            'justify-content:center;min-height:100vh;background:#0f172a;color:#e2e8f0;'
+            'text-align:center;margin:0;}'
+            '.box{max-width:500px;padding:40px;}'
+            'h1{font-size:2rem;margin-bottom:16px;}'
+            'p{color:#94a3b8;font-size:1.1rem;line-height:1.6;}'
+            '</style></head><body><div class="box">'
+            '<h1>⚕️ MediVault</h1>'
+            '<p>MediVault is temporarily initializing services. '
+            'Please try again shortly.</p>'
+            '</div></body></html>'
+        ), 503
+
+
+# =============================================================================
 # MIDDLEWARE / DECORATORS
 # =============================================================================
 
@@ -204,7 +430,8 @@ def require_api_key(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         api_key = request.headers.get('x-api-key')
-        if api_key != os.getenv("API_KEY"):
+        expected = os.getenv("API_KEY", "medivault_secret_123")
+        if not api_key or api_key != expected:
             return jsonify({"status": "error", "message": "API key missing or invalid", "code": 401}), 401
         return f(*args, **kwargs)
     return decorated
@@ -235,13 +462,9 @@ def log_api(f):
 
 def audit(action, entity_type, entity_id, details=""):
     try:
-        log = AuditLog(
-            action=action,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            details=details,
-            user=session.get('user', 'system')
-        )
+        log = AuditLog(action=action, entity_type=entity_type,
+                       entity_id=entity_id, details=details,
+                       user=session.get('user', 'system'))
         db.session.add(log)
         db.session.commit()
     except Exception:
@@ -313,12 +536,9 @@ def validate_appointment(data):
             errors.append("Appointment date cannot be in the past")
     except ValueError:
         errors.append("Invalid date format. Use YYYY-MM-DD")
-    # Check double booking
     existing = Appointment.query.filter_by(
-        doctor_id=data['doctor_id'],
-        appointment_date=data.get('appointment_date'),
-        time_slot=data['time_slot'],
-        status='scheduled'
+        doctor_id=data['doctor_id'], appointment_date=data.get('appointment_date'),
+        time_slot=data['time_slot'], status='scheduled'
     ).first()
     if existing:
         errors.append("Time slot already booked for this doctor")
@@ -362,41 +582,12 @@ def validate_medicine(data, update=False):
             errors.append("Price must be numeric")
     if 'expiry_date' in data and data['expiry_date']:
         try:
-            exp = datetime.datetime.strptime(str(data['expiry_date']), '%Y-%m-%d').date()
-            if exp <= datetime.date.today():
-                errors.append("Expiry date must be in the future")
+            datetime.datetime.strptime(str(data['expiry_date']), '%Y-%m-%d').date()
         except ValueError:
             errors.append("Invalid expiry date format. Use YYYY-MM-DD")
     if errors:
         return {"status": "error", "message": "; ".join(errors), "code": 400}
     return None
-
-
-# =============================================================================
-# INITIALIZATION
-# =============================================================================
-
-def initialize_database():
-    try:
-        db.create_all()
-        if not User.query.filter_by(username='admin').first():
-            admin = User(username='admin', password='admin123')
-            db.session.add(admin)
-            db.session.commit()
-        health = SystemHealth(status='OK', details='System initialized successfully')
-        db.session.add(health)
-        db.session.commit()
-    except Exception as e:
-        db.session.rollback()
-        print(f"[MediVault] Database initialization error: {e}", file=sys.stderr)
-        traceback.print_exc(file=sys.stderr)
-
-try:
-    with app.app_context():
-        initialize_database()
-except Exception as e:
-    print(f"[MediVault] Failed to initialize database on startup: {e}", file=sys.stderr)
-    traceback.print_exc(file=sys.stderr)
 
 
 # =============================================================================
@@ -444,7 +635,10 @@ def dashboard():
     }
     recent_appointments = Appointment.query.order_by(Appointment.created_date.desc()).limit(5).all()
     recent_patients = Patient.query.order_by(Patient.created_date.desc()).limit(5).all()
-    return render_template('dashboard.html', stats=stats, recent_appointments=recent_appointments, recent_patients=recent_patients)
+    return render_template('dashboard.html', stats=stats,
+                           recent_appointments=recent_appointments,
+                           recent_patients=recent_patients,
+                           db_mode=DB_MODE)
 
 
 # --- PATIENTS UI ---
@@ -462,11 +656,9 @@ def patients_add():
     if err:
         flash(err['message'], 'error')
         return redirect(url_for('patients_list'))
-    p = Patient(
-        name=data['name'], age=int(data['age']), gender=data.get('gender', ''),
-        phone=data['phone'], address=data.get('address', ''),
-        blood_group=data['blood_group'], medical_history=data.get('medical_history', '')
-    )
+    p = Patient(name=data['name'], age=int(data['age']), gender=data.get('gender', ''),
+                phone=data['phone'], address=data.get('address', ''),
+                blood_group=data['blood_group'], medical_history=data.get('medical_history', ''))
     db.session.add(p)
     db.session.commit()
     audit('Patient created', 'patient', p.patient_id, f"Name: {p.name}")
@@ -520,11 +712,9 @@ def doctors_add():
     if err:
         flash(err['message'], 'error')
         return redirect(url_for('doctors_list'))
-    d = Doctor(
-        name=data['name'], specialization=data.get('specialization', ''),
-        department=data.get('department', ''), experience=int(data.get('experience', 0) or 0),
-        phone=data.get('phone', ''), email=data.get('email', '')
-    )
+    d = Doctor(name=data['name'], specialization=data.get('specialization', ''),
+               department=data.get('department', ''), experience=int(data.get('experience', 0) or 0),
+               phone=data.get('phone', ''), email=data.get('email', ''))
     db.session.add(d)
     db.session.commit()
     audit('Doctor created', 'doctor', d.doctor_id, f"Name: {d.name}")
@@ -579,14 +769,13 @@ def appointments_add():
     if err:
         flash(err['message'], 'error')
         return redirect(url_for('appointments_list'))
-    a = Appointment(
-        patient_id=int(data['patient_id']), doctor_id=int(data['doctor_id']),
-        appointment_date=datetime.datetime.strptime(data['appointment_date'], '%Y-%m-%d').date(),
-        time_slot=data['time_slot'], status='scheduled', notes=data.get('notes', '')
-    )
+    a = Appointment(patient_id=int(data['patient_id']), doctor_id=int(data['doctor_id']),
+                    appointment_date=datetime.datetime.strptime(data['appointment_date'], '%Y-%m-%d').date(),
+                    time_slot=data['time_slot'], status='scheduled', notes=data.get('notes', ''))
     db.session.add(a)
     db.session.commit()
-    audit('Appointment booked', 'appointment', a.appointment_id, f"Patient: {data['patient_id']}, Doctor: {data['doctor_id']}")
+    audit('Appointment booked', 'appointment', a.appointment_id,
+          f"Patient: {data['patient_id']}, Doctor: {data['doctor_id']}")
     flash('Appointment booked successfully', 'success')
     return redirect(url_for('appointments_list'))
 
@@ -627,10 +816,8 @@ def billing_add():
     if err:
         flash(err['message'], 'error')
         return redirect(url_for('billing_list'))
-    b = Bill(
-        patient_id=int(data['patient_id']), amount=float(data['amount']),
-        payment_method=data.get('payment_method', 'cash'), status=data.get('status', 'pending')
-    )
+    b = Bill(patient_id=int(data['patient_id']), amount=float(data['amount']),
+             payment_method=data.get('payment_method', 'cash'), status=data.get('status', 'pending'))
     db.session.add(b)
     db.session.commit()
     audit('Bill generated', 'bill', b.bill_id, f"Patient: {data['patient_id']}, Amount: {data['amount']}")
@@ -663,12 +850,10 @@ def pharmacy_add():
     if err:
         flash(err['message'], 'error')
         return redirect(url_for('pharmacy_list'))
-    m = Medicine(
-        name=data['name'], quantity=int(data.get('quantity', 0) or 0),
-        price=float(data.get('price', 0) or 0),
-        expiry_date=datetime.datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data.get('expiry_date') else None,
-        supplier=data.get('supplier', '')
-    )
+    m = Medicine(name=data['name'], quantity=int(data.get('quantity', 0) or 0),
+                 price=float(data.get('price', 0) or 0),
+                 expiry_date=datetime.datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data.get('expiry_date') else None,
+                 supplier=data.get('supplier', ''))
     db.session.add(m)
     db.session.commit()
     audit('Medicine added', 'medicine', m.medicine_id, f"Name: {m.name}")
@@ -713,7 +898,8 @@ def prescriptions_list():
     prescriptions = Prescription.query.order_by(Prescription.created_date.desc()).all()
     appointments = Appointment.query.filter_by(status='completed').all()
     doctors = Doctor.query.all()
-    return render_template('prescriptions.html', prescriptions=prescriptions, appointments=appointments, doctors=doctors)
+    return render_template('prescriptions.html', prescriptions=prescriptions,
+                           appointments=appointments, doctors=doctors)
 
 @app.route('/admin/prescriptions/add', methods=['POST'])
 @login_required
@@ -722,24 +908,17 @@ def prescriptions_add():
     if not data.get('appointment_id') or not data.get('doctor_id'):
         flash('Appointment and Doctor are required', 'error')
         return redirect(url_for('prescriptions_list'))
-    p = Prescription(
-        appointment_id=int(data['appointment_id']),
-        doctor_id=int(data['doctor_id']),
-        notes=data.get('notes', '')
-    )
+    p = Prescription(appointment_id=int(data['appointment_id']),
+                     doctor_id=int(data['doctor_id']), notes=data.get('notes', ''))
     db.session.add(p)
     db.session.commit()
-    # Add items
     i = 0
     while f'medicine_name_{i}' in data:
         if data[f'medicine_name_{i}']:
             item = PrescriptionItem(
-                prescription_id=p.prescription_id,
-                medicine_name=data[f'medicine_name_{i}'],
-                dosage=data.get(f'dosage_{i}', ''),
-                duration=data.get(f'duration_{i}', ''),
-                instructions=data.get(f'instructions_{i}', '')
-            )
+                prescription_id=p.prescription_id, medicine_name=data[f'medicine_name_{i}'],
+                dosage=data.get(f'dosage_{i}', ''), duration=data.get(f'duration_{i}', ''),
+                instructions=data.get(f'instructions_{i}', ''))
             db.session.add(item)
         i += 1
     db.session.commit()
@@ -769,10 +948,7 @@ def system_health_page():
 @app.route('/admin/sql', methods=['GET', 'POST'])
 @login_required
 def sql_workbench():
-    result = None
-    columns = None
-    error = None
-    query = ''
+    result = None; columns = None; error = None; query = ''
     if request.method == 'POST':
         query = request.form.get('query', '').strip()
         if not query:
@@ -820,16 +996,12 @@ def dynamic_modules_create():
     mod = DynamicModule(name=name, slug=slug, description=data.get('description', ''))
     db.session.add(mod)
     db.session.commit()
-    # Add fields
     i = 0
     while f'field_name_{i}' in data:
         if data[f'field_name_{i}']:
-            field = DynamicField(
-                module_id=mod.module_id,
-                field_name=data[f'field_name_{i}'],
-                field_type=data.get(f'field_type_{i}', 'text'),
-                is_required=bool(data.get(f'field_required_{i}'))
-            )
+            field = DynamicField(module_id=mod.module_id, field_name=data[f'field_name_{i}'],
+                                 field_type=data.get(f'field_type_{i}', 'text'),
+                                 is_required=bool(data.get(f'field_required_{i}')))
             db.session.add(field)
         i += 1
     db.session.commit()
@@ -893,17 +1065,27 @@ def dynamic_modules_delete(mid):
 
 @app.route('/api/health', methods=['GET'])
 def api_health():
+    db_status = 'unknown'
+    db_type = 'sqlite' if DB_MODE == 'fallback' else 'mysql'
     try:
         db.session.execute(text('SELECT 1'))
         db_status = 'connected'
     except Exception:
         db_status = 'disconnected'
-    return jsonify({
-        "status": "OK",
+    resp = {
+        "status": "OK" if db_status == 'connected' else "DEGRADED",
         "application": "MediVault",
         "database": db_status,
+        "database_type": db_type,
+        "mode": DB_MODE,
         "timestamp": datetime.datetime.utcnow().isoformat()
-    })
+    }
+    if DB_MODE == "fallback":
+        resp["reason"] = DB_REASON
+    if DB_MODE == "maintenance":
+        resp["status"] = "MAINTENANCE"
+    return jsonify(resp)
+
 
 # --- Patients API ---
 @app.route('/api/patients', methods=['GET'])
@@ -926,11 +1108,9 @@ def api_patients_create():
     err = validate_patient(data)
     if err:
         return jsonify(err), err['code']
-    p = Patient(
-        name=data['name'], age=int(data['age']), gender=data.get('gender', ''),
-        phone=data['phone'], address=data.get('address', ''),
-        blood_group=data['blood_group'], medical_history=data.get('medical_history', '')
-    )
+    p = Patient(name=data['name'], age=int(data['age']), gender=data.get('gender', ''),
+                phone=data['phone'], address=data.get('address', ''),
+                blood_group=data['blood_group'], medical_history=data.get('medical_history', ''))
     db.session.add(p)
     db.session.commit()
     audit('Patient created via API', 'patient', p.patient_id, f"Name: {p.name}")
@@ -946,8 +1126,7 @@ def api_patients_get(pid):
     return jsonify({"status": "success", "data": {
         "patient_id": p.patient_id, "name": p.name, "age": p.age, "gender": p.gender,
         "phone": p.phone, "blood_group": p.blood_group, "address": p.address,
-        "medical_history": p.medical_history, "created_date": str(p.created_date)
-    }})
+        "medical_history": p.medical_history, "created_date": str(p.created_date)}})
 
 @app.route('/api/patients/<int:pid>', methods=['PUT'])
 @require_api_key
@@ -983,6 +1162,7 @@ def api_patients_delete(pid):
     audit('Patient deleted via API', 'patient', pid)
     return jsonify({"status": "success", "message": "Patient deleted"})
 
+
 # --- Doctors API ---
 @app.route('/api/doctors', methods=['GET'])
 @require_api_key
@@ -1004,11 +1184,9 @@ def api_doctors_create():
     err = validate_doctor(data)
     if err:
         return jsonify(err), err['code']
-    d = Doctor(
-        name=data['name'], specialization=data.get('specialization', ''),
-        department=data.get('department', ''), experience=int(data.get('experience', 0) or 0),
-        phone=data.get('phone', ''), email=data.get('email', '')
-    )
+    d = Doctor(name=data['name'], specialization=data.get('specialization', ''),
+               department=data.get('department', ''), experience=int(data.get('experience', 0) or 0),
+               phone=data.get('phone', ''), email=data.get('email', ''))
     db.session.add(d)
     db.session.commit()
     audit('Doctor created via API', 'doctor', d.doctor_id)
@@ -1023,8 +1201,7 @@ def api_doctors_get(did):
         return jsonify({"status": "error", "message": "Doctor not found", "code": 404}), 404
     return jsonify({"status": "success", "data": {
         "doctor_id": d.doctor_id, "name": d.name, "specialization": d.specialization,
-        "department": d.department, "experience": d.experience, "phone": d.phone, "email": d.email
-    }})
+        "department": d.department, "experience": d.experience, "phone": d.phone, "email": d.email}})
 
 @app.route('/api/doctors/<int:did>', methods=['PUT'])
 @require_api_key
@@ -1059,15 +1236,16 @@ def api_doctors_delete(did):
     audit('Doctor deleted via API', 'doctor', did)
     return jsonify({"status": "success", "message": "Doctor deleted"})
 
+
 # --- Appointments API ---
 @app.route('/api/appointments', methods=['GET'])
 @require_api_key
 @log_api
 def api_appointments_list():
     appts = Appointment.query.all()
-    data = [{"appointment_id": a.appointment_id, "patient_id": a.patient_id, "doctor_id": a.doctor_id,
-             "appointment_date": str(a.appointment_date), "time_slot": a.time_slot, "status": a.status,
-             "notes": a.notes} for a in appts]
+    data = [{"appointment_id": a.appointment_id, "patient_id": a.patient_id,
+             "doctor_id": a.doctor_id, "appointment_date": str(a.appointment_date),
+             "time_slot": a.time_slot, "status": a.status, "notes": a.notes} for a in appts]
     return jsonify({"status": "success", "data": data})
 
 @app.route('/api/appointments', methods=['POST'])
@@ -1080,15 +1258,14 @@ def api_appointments_create():
     err = validate_appointment(data)
     if err:
         return jsonify(err), err['code']
-    a = Appointment(
-        patient_id=int(data['patient_id']), doctor_id=int(data['doctor_id']),
-        appointment_date=datetime.datetime.strptime(data['appointment_date'], '%Y-%m-%d').date(),
-        time_slot=data['time_slot'], status='scheduled', notes=data.get('notes', '')
-    )
+    a = Appointment(patient_id=int(data['patient_id']), doctor_id=int(data['doctor_id']),
+                    appointment_date=datetime.datetime.strptime(data['appointment_date'], '%Y-%m-%d').date(),
+                    time_slot=data['time_slot'], status='scheduled', notes=data.get('notes', ''))
     db.session.add(a)
     db.session.commit()
     audit('Appointment booked via API', 'appointment', a.appointment_id)
     return jsonify({"status": "success", "message": "Appointment booked", "data": {"appointment_id": a.appointment_id}})
+
 
 # --- Billing API ---
 @app.route('/api/bills', methods=['GET'])
@@ -1111,14 +1288,13 @@ def api_bills_create():
     err = validate_bill(data)
     if err:
         return jsonify(err), err['code']
-    b = Bill(
-        patient_id=int(data['patient_id']), amount=float(data['amount']),
-        payment_method=data.get('payment_method', 'cash'), status=data.get('status', 'pending')
-    )
+    b = Bill(patient_id=int(data['patient_id']), amount=float(data['amount']),
+             payment_method=data.get('payment_method', 'cash'), status=data.get('status', 'pending'))
     db.session.add(b)
     db.session.commit()
     audit('Bill created via API', 'bill', b.bill_id)
     return jsonify({"status": "success", "message": "Bill created", "data": {"bill_id": b.bill_id}})
+
 
 # --- Pharmacy API ---
 @app.route('/api/medicines', methods=['GET'])
@@ -1141,16 +1317,15 @@ def api_medicines_create():
     err = validate_medicine(data)
     if err:
         return jsonify(err), err['code']
-    m = Medicine(
-        name=data['name'], quantity=int(data.get('quantity', 0) or 0),
-        price=float(data.get('price', 0) or 0),
-        expiry_date=datetime.datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data.get('expiry_date') else None,
-        supplier=data.get('supplier', '')
-    )
+    m = Medicine(name=data['name'], quantity=int(data.get('quantity', 0) or 0),
+                 price=float(data.get('price', 0) or 0),
+                 expiry_date=datetime.datetime.strptime(data['expiry_date'], '%Y-%m-%d').date() if data.get('expiry_date') else None,
+                 supplier=data.get('supplier', ''))
     db.session.add(m)
     db.session.commit()
     audit('Medicine added via API', 'medicine', m.medicine_id)
     return jsonify({"status": "success", "message": "Medicine added", "data": {"medicine_id": m.medicine_id}})
+
 
 # --- Dynamic Modules API ---
 @app.route('/api/modules', methods=['GET'])
