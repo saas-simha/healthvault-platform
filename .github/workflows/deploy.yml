@@ -5,53 +5,124 @@ on:
     branches: [ main ]
 
 jobs:
-  deploy:
+
+# ------------------------------------------------
+# 1️⃣ CHECK GITHUB WORKSPACE
+# ------------------------------------------------
+  workspace-check:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Create .env file
+      - name: Show Workspace Files
         run: |
-          echo "DB_HOST=${{ secrets.DB_HOST }}" > .env
-          echo "DB_NAME=${{ secrets.DB_NAME }}" >> .env
-          echo "DB_USER=${{ secrets.DB_USER }}" >> .env
-          echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
-          echo "API_KEY=${{ secrets.API_KEY }}" >> .env
+          echo "===== GITHUB WORKSPACE ====="
+          pwd
+          ls -la
+          echo "===== DIRECTORY TREE ====="
+          find . -maxdepth 2 -type d
 
-      - name: Install lftp
+
+# ------------------------------------------------
+# 2️⃣ VERIFY SERVER BEFORE DEPLOY
+# ------------------------------------------------
+  server-check:
+    runs-on: ubuntu-latest
+    needs: workspace-check
+
+    steps:
+      - name: Install FTP Client
         run: |
           sudo apt-get update
-          sudo apt-get install lftp -y
+          sudo apt-get install -y lftp
 
-      - name: Deploy to cPanel
+      - name: Check Remote Server
         run: |
           lftp -c "
-            set ssl:verify-certificate no;
-            set ftp:ssl-allow yes;
-            set cmd:fail-exit yes;
-
             open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
 
-            echo 'Cleaning application directory...';
-            rm -rf medivault/*;
+            echo '===== SERVER ROOT ====='
+            pwd
+            ls -la
 
-            echo 'Uploading application...';
+            echo '===== MEDIVAULT DIRECTORY ====='
+            ls -la medivault || echo 'Directory empty or not present'
 
-            lcd $GITHUB_WORKSPACE;
+            bye
+          "
 
-            mirror -R --parallel=5 --verbose \
-              --exclude-glob .git* \
-              --exclude-glob node_modules \
-              --exclude-glob .github \
-              --exclude-glob *.lock \
-              --exclude-glob *.ts \
-              --exclude-glob vite* \
-              --exclude-glob tailwind* \
-              ./ medivault
 
-            echo 'Deployment finished';
+# ------------------------------------------------
+# 3️⃣ CLEAN + DEPLOY
+# ------------------------------------------------
+  deploy:
+    runs-on: ubuntu-latest
+    needs: server-check
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install FTP Client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lftp
+
+      - name: Deploy Application
+        run: |
+          lftp -c "
+            set ssl:verify-certificate no
+            set ftp:ssl-allow yes
+            set cmd:fail-exit yes
+
+            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}
+
+            echo '===== CLEANING OLD DEPLOYMENT ====='
+            rm -rf medivault
+            mkdir medivault
+
+            echo '===== UPLOADING APPLICATION ====='
+            lcd $GITHUB_WORKSPACE
+            mirror -R --parallel=3 --verbose ./ medivault
+
+            echo '===== UPLOAD COMPLETE ====='
+
+            bye
+          "
+
+
+# ------------------------------------------------
+# 4️⃣ VERIFY DEPLOYMENT
+# ------------------------------------------------
+  verify-deploy:
+    runs-on: ubuntu-latest
+    needs: deploy
+
+    steps:
+      - name: Install FTP Client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lftp
+
+      - name: Verify Deployment
+        run: |
+          lftp -c "
+            open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}
+
+            echo '===== FINAL SERVER STRUCTURE ====='
+            ls -la medivault
+
+            echo '===== CHECKING FOR NESTED medivault ====='
+
+            if cls -1 medivault/medivault >/dev/null 2>&1; then
+              echo 'ERROR: Nested medivault folder detected'
+              ls -R medivault
+              exit 1
+            else
+              echo 'Structure is correct'
+            fi
 
             bye
           "
