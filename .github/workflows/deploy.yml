@@ -1,4 +1,4 @@
-name: Deploy MediVault to cPanel
+name: Deploy MediVault
 
 on:
   push:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repo
         uses: actions/checkout@v4
 
       - name: Create .env
@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install lftp -y
 
-      - name: Deploy to cPanel
+      - name: Deploy
         run: |
           lftp -c "
             set ssl:verify-certificate no;
@@ -34,30 +34,25 @@ jobs:
 
             open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }};
 
-            echo '=== Cleaning previous deployment ==='
-            rm -rf medivault/*
+            echo 'Cleaning directory...';
+            cd /;
+            rm -rf medivault;
+            mkdir medivault;
+            cd medivault;
 
-            echo '=== Uploading new application ==='
+            lcd $GITHUB_WORKSPACE;
 
-            lcd $GITHUB_WORKSPACE
+            put app.py;
+            put passenger_wsgi.py;
+            put requirements.txt;
+            put .env;
+            put MediVault_API.postman_collection.json;
+            put MEDIVAULT_README.md;
 
-            mirror -R \
-              --parallel=5 \
-              --verbose \
-              --exclude-glob .git* \
-              --exclude-glob node_modules \
-              --exclude-glob .github \
-              --exclude-glob bun.lock \
-              --exclude-glob package*.json \
-              --exclude-glob vite.config.ts \
-              --exclude-glob tailwind.config.ts \
-              --exclude-glob playwright* \
-              --exclude-glob vitest* \
-              --exclude-glob *.ts \
-              --exclude-glob *.lock \
-              ./ medivault/
+            mirror -R templates templates;
+            mirror -R static static;
 
-            echo '=== Deployment completed successfully ==='
+            echo 'Deployment finished';
 
             bye
           "
