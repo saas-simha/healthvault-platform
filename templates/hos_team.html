@@ -1,0 +1,47 @@
+{% extends "admin_base.html" %}
+{% block title %}Team - MediVault HOS{% endblock %}
+{% block page_title %}Team Availability{% endblock %}
+{% block admin_content %}
+<div class="content-header">
+    <h2>Staff Overview</h2>
+</div>
+
+<div class="stats-grid" style="grid-template-columns:repeat(4,1fr);">
+    {% set avail = staff_data|selectattr('user.status', 'equalto', 'available')|list|length %}
+    {% set busy = staff_data|selectattr('user.status', 'equalto', 'busy')|list|length %}
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#dcfce7;color:#16a34a;"><i class="fas fa-check-circle"></i></div>
+        <div class="stat-info"><span class="stat-value">{{ avail }}</span><span class="stat-label">Available</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#fee2e2;color:#dc2626;"><i class="fas fa-times-circle"></i></div>
+        <div class="stat-info"><span class="stat-value">{{ busy }}</span><span class="stat-label">Busy</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#fef3c7;color:#d97706;"><i class="fas fa-coffee"></i></div>
+        <div class="stat-info"><span class="stat-value">{{ staff_data|selectattr('user.status', 'equalto', 'break')|list|length }}</span><span class="stat-label">On Break</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-user-slash"></i></div>
+        <div class="stat-info"><span class="stat-value">{{ staff_data|selectattr('user.status', 'equalto', 'offline')|list|length }}</span><span class="stat-label">Offline</span></div>
+    </div>
+</div>
+
+<div class="panel">
+    <table class="data-table">
+        <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Status</th><th>Active Tasks</th><th>Current Task</th></tr></thead>
+        <tbody>
+        {% for sd in staff_data %}
+        <tr>
+            <td><strong>{{ sd.user.display_name }}</strong></td>
+            <td>{{ sd.user.role|replace('_',' ')|title }}</td>
+            <td>{{ sd.user.department }}</td>
+            <td><span class="badge hos-status-{{ sd.user.status }}">{{ sd.user.status|upper }}</span></td>
+            <td class="tabular">{{ sd.active_tasks }}</td>
+            <td>{{ sd.current_task.title[:40] if sd.current_task else '-' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
