@@ -659,6 +659,63 @@ textarea { resize: vertical; }
 .login-card .form-group { margin-bottom: 16px; }
 
 /* =============================================================================
+   HOS — Hospital Operating System
+   ============================================================================= */
+
+.hos-alert-bar {
+    background: #fef3c7;
+    border-bottom: 1px solid #fde68a;
+    padding: 8px 24px;
+}
+.hos-alert-bar-inner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: #92400e;
+    flex-wrap: wrap;
+}
+.hos-alert-bar i { color: #d97706; }
+
+.hos-alert-card {
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    border-left: 4px solid var(--border);
+    background: var(--bg-page);
+}
+.hos-alert-card.hos-alert-critical { border-left-color: #ef4444; background: #fef2f2; }
+.hos-alert-card.hos-alert-high { border-left-color: #f59e0b; background: #fffbeb; }
+.hos-alert-card.hos-alert-normal { border-left-color: #3b82f6; background: #eff6ff; }
+.hos-alert-card-header { display: flex; justify-content: space-between; align-items: center; }
+
+.hos-priority-emergency { background: #fee2e2; color: #991b1b; }
+.hos-priority-icu { background: #fef3c7; color: #92400e; }
+.hos-priority-inpatient { background: #dbeafe; color: #1d4ed8; }
+.hos-priority-op { background: #f0fdf4; color: #166534; }
+
+.hos-status-available { background: #dcfce7; color: #166534; }
+.hos-status-busy { background: #fee2e2; color: #991b1b; }
+.hos-status-break { background: #fef3c7; color: #92400e; }
+.hos-status-offline { background: #f1f5f9; color: #64748b; }
+
+.badge-pending { background: #fef3c7; color: #92400e; }
+.badge-in_progress { background: #dbeafe; color: #1d4ed8; }
+.badge-completed { background: #dcfce7; color: #166534; }
+.badge-missed { background: #fee2e2; color: #991b1b; }
+.badge-escalated { background: #fce7f3; color: #9d174d; }
+
+.hos-emergency-fab {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 150;
+}
+.hos-emergency-fab button {
+    box-shadow: 0 4px 20px rgba(239, 68, 68, 0.4);
+}
+
+/* =============================================================================
    Responsive
    ============================================================================= */
 
