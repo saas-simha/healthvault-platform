@@ -1,0 +1,257 @@
+{% extends "admin_base.html" %}
+{% block title %}HOS Dashboard - MediVault{% endblock %}
+{% block page_title %}
+Hospital Operating System
+{% if db_mode == 'fallback' %}<span class="badge" style="background:#fef3c7;color:#92400e;margin-left:8px;">🚧 DEMO MODE</span>{% endif %}
+{% endblock %}
+{% block admin_content %}
+
+<!-- Global Alert Bar -->
+{% if my_alerts %}
+<div class="hos-alert-bar">
+    <div class="hos-alert-bar-inner">
+        <i class="fas fa-bell"></i>
+        <span>{{ my_alerts|length }} active alert(s)</span>
+        {% for a in my_alerts[:3] %}
+        <span class="badge badge-{{ 'cancelled' if a.priority == 'critical' else 'pending' if a.priority == 'high' else 'scheduled' }}">
+            {{ a.title[:40] }}
+        </span>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#fee2e2;color:#dc2626;"><i class="fas fa-exclamation-triangle"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.active_emergencies }}</span>
+            <span class="stat-label">Active Emergencies</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon"><i class="fas fa-tasks"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.pending_tasks }}</span>
+            <span class="stat-label">Pending Tasks</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#dcfce7;color:#16a34a;"><i class="fas fa-user-check"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.available_staff }}</span>
+            <span class="stat-label">Available Staff</span>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background:#fef3c7;color:#d97706;"><i class="fas fa-bell"></i></div>
+        <div class="stat-info">
+            <span class="stat-value">{{ stats.active_alerts }}</span>
+            <span class="stat-label">Active Alerts</span>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <!-- My Tasks -->
+    <div class="panel">
+        <div class="panel-header">
+            <h3><i class="fas fa-tasks" style="margin-right:8px;color:var(--primary);"></i>My Tasks</h3>
+            <a href="/hos/tasks" class="btn btn-sm">View All</a>
+        </div>
+        <table class="data-table">
+            <thead><tr><th>Task</th><th>Priority</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+            {% for t in my_tasks %}
+            <tr>
+                <td>{{ t.title[:40] }}</td>
+                <td><span class="badge hos-priority-{{ t.priority }}">{{ t.priority|upper }}</span></td>
+                <td><span class="badge badge-{{ t.status }}">{{ t.status }}</span></td>
+                <td class="actions">
+                    {% if t.status == 'pending' %}
+                    <form method="POST" action="/hos/tasks/{{ t.task_id }}/update-status" style="display:inline;">
+                        <input type="hidden" name="status" value="in_progress">
+                        <button class="btn btn-sm btn-primary">Start</button>
+                    </form>
+                    {% elif t.status == 'in_progress' %}
+                    <form method="POST" action="/hos/tasks/{{ t.task_id }}/update-status" style="display:inline;">
+                        <input type="hidden" name="status" value="completed">
+                        <button class="btn btn-sm" style="background:#22c55e;color:#fff;border-color:#22c55e;">Done</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            {% if not my_tasks %}
+            <tr><td colspan="4" class="empty-state">No active tasks</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Active Alerts (Popups) -->
+    <div class="panel">
+        <div class="panel-header">
+            <h3><i class="fas fa-bell" style="margin-right:8px;color:#d97706;"></i>Active Alerts</h3>
+        </div>
+        <div style="padding:12px;">
+        {% for a in my_alerts %}
+        <div class="hos-alert-card hos-alert-{{ a.priority }}">
+            <div class="hos-alert-card-header">
+                <span class="badge hos-priority-{{ 'emergency' if a.priority == 'critical' else 'inpatient' if a.priority == 'high' else 'op' }}">
+                    {{ a.priority|upper }}
+                </span>
+                <span style="font-size:11px;color:var(--text-muted);">{{ a.created_at.strftime('%H:%M') if a.created_at else '' }}</span>
+            </div>
+            <h4 style="margin:8px 0 4px;">{{ a.title }}</h4>
+            <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">{{ a.message[:120] }}</p>
+            <form method="POST" action="/hos/alerts/{{ a.alert_id }}/acknowledge">
+                <input type="hidden" name="next" value="/hos/dashboard">
+                <button class="btn btn-sm btn-primary">Acknowledge</button>
+            </form>
+        </div>
+        {% endfor %}
+        {% if not my_alerts %}
+        <p class="empty-state">No active alerts</p>
+        {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Active Emergencies -->
+{% if emergencies %}
+<div class="panel" style="border:2px solid #ef4444;">
+    <div class="panel-header" style="background:#fef2f2;">
+        <h3 style="color:#dc2626;"><i class="fas fa-ambulance" style="margin-right:8px;"></i>Active Emergencies</h3>
+    </div>
+    <div style="padding:12px;">
+    {% for e in emergencies %}
+    <div class="hos-alert-card hos-alert-critical" style="margin-bottom:12px;">
+        <h4>🚨 {{ e.description[:80] }}</h4>
+        <p style="font-size:13px;color:var(--text-muted);">Location: {{ e.location }} | Created: {{ e.created_at.strftime('%H:%M') if e.created_at else '' }}</p>
+        {% if session.role in ['doctor', 'senior_doctor', 'hod'] %}
+        <form method="POST" action="/hos/emergency/{{ e.emergency_id }}/accept" style="margin-top:8px;">
+            <button class="btn btn-danger btn-sm">Accept Emergency</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Staff Status -->
+<div class="panel">
+    <div class="panel-header">
+        <h3><i class="fas fa-users" style="margin-right:8px;color:var(--primary);"></i>Team Availability</h3>
+        <a href="/hos/team" class="btn btn-sm">Full View</a>
+    </div>
+    <table class="data-table">
+        <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for s in staff[:8] %}
+        <tr>
+            <td>{{ s.display_name }}</td>
+            <td>{{ s.role|replace('_', ' ')|title }}</td>
+            <td>{{ s.department }}</td>
+            <td><span class="badge hos-status-{{ s.status }}">{{ s.status|upper }}</span></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Emergency Button (floating) -->
+<div class="hos-emergency-fab">
+    <button class="btn btn-danger btn-lg" onclick="toggleModal('emergencyModal')" style="border-radius:50%;width:60px;height:60px;font-size:24px;padding:0;">
+        <i class="fas fa-plus"></i>
+    </button>
+</div>
+
+<!-- Emergency Modal -->
+<div class="modal-overlay" id="emergencyModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 style="color:#dc2626;"><i class="fas fa-exclamation-triangle"></i> Trigger Emergency</h3>
+            <button class="modal-close" onclick="toggleModal('emergencyModal')">&times;</button>
+        </div>
+        <form method="POST" action="/hos/emergency">
+            <input type="hidden" name="next" value="/hos/dashboard">
+            <div class="form-group" style="margin-bottom:16px;">
+                <label>Description</label>
+                <textarea name="description" required rows="3" placeholder="Describe the emergency..."></textarea>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Patient (optional)</label>
+                    <select name="patient_id">
+                        <option value="">-- Select --</option>
+                        {% for p in [] %}
+                        <option value="{{ p.patient_id }}">{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Location</label>
+                    <input type="text" name="location" placeholder="e.g. ICU-1, Ward-A">
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn" onclick="toggleModal('emergencyModal')">Cancel</button>
+                <button type="submit" class="btn btn-danger">🚨 Trigger Emergency</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- My Status Control -->
+<div class="panel" style="margin-top:20px;">
+    <div class="panel-header">
+        <h3><i class="fas fa-user-cog" style="margin-right:8px;"></i>My Status</h3>
+    </div>
+    <div style="padding:16px;display:flex;gap:8px;flex-wrap:wrap;">
+        <form method="POST" action="/hos/staff/status" style="display:inline;">
+            <input type="hidden" name="status" value="available">
+            <button class="btn btn-sm" style="background:#dcfce7;color:#166534;border-color:#bbf7d0;">✅ Available</button>
+        </form>
+        <form method="POST" action="/hos/staff/status" style="display:inline;">
+            <input type="hidden" name="status" value="busy">
+            <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;border-color:#fecaca;">🔴 Busy</button>
+        </form>
+        <form method="POST" action="/hos/staff/status" style="display:inline;">
+            <input type="hidden" name="status" value="break">
+            <button class="btn btn-sm" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">☕ Break</button>
+        </form>
+        <form method="POST" action="/hos/staff/status" style="display:inline;">
+            <input type="hidden" name="status" value="offline">
+            <button class="btn btn-sm">⬛ Offline</button>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Popup alert polling
+(function() {
+    var userId = {{ session.get('user_id', 0) }};
+    var userRole = '{{ session.get("role", "admin") }}';
+    function checkAlerts() {
+        fetch('/api/hos/alerts?user_id=' + userId + '&role=' + userRole)
+            .then(r => r.json())
+            .then(data => {
+                if (data.count > 0) {
+                    var bar = document.querySelector('.hos-alert-bar');
+                    if (bar) {
+                        bar.querySelector('span:first-of-type').textContent = data.count + ' active alert(s)';
+                    }
+                }
+            })
+            .catch(() => {});
+    }
+    setInterval(checkAlerts, 15000);
+})();
+</script>
+{% endblock %}
