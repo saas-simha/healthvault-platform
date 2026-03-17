@@ -51,6 +51,7 @@ def _try_mysql_uri():
 def _configure_database(application):
     global DB_MODE, DB_REASON
     mysql_uri = _try_mysql_uri()
+
     if mysql_uri:
         application.config['SQLALCHEMY_DATABASE_URI'] = mysql_uri
         application.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
@@ -58,32 +59,37 @@ def _configure_database(application):
             'max_overflow': 10, 'connect_args': {'connect_timeout': 5}
         }
         application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
         try:
-            _db = SQLAlchemy(application)
+            db.init_app(application)   # ✅ FIXED
+
             with application.app_context():
-                _db.session.execute(text('SELECT 1'))
+                db.session.execute(text('SELECT 1'))
+
             DB_MODE = "production"
             DB_REASON = ""
             print("[MediVault] MySQL connection OK", file=sys.stderr)
-            return _db
+            return db
+
         except Exception as exc:
             print(f"[MediVault] MySQL FAILED: {exc}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             try:
-                _db.engine.dispose()
+                db.engine.dispose()
             except Exception:
                 pass
 
     print("[MediVault] Activating SQLite fallback", file=sys.stderr)
     DB_MODE = "fallback"
     DB_REASON = "mysql_connection_failed" if mysql_uri else "mysql_credentials_missing"
+
     application.config['SQLALCHEMY_DATABASE_URI'] = f"sqlite:///{SQLITE_PATH}"
     application.config['SQLALCHEMY_ENGINE_OPTIONS'] = {}
     application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-    _db = SQLAlchemy(application)
-    return _db
 
-db = _configure_database(app)
+    db.init_app(application)   # ✅ FIXED
+
+    return db
 
 # =============================================================================
 # DATABASE MODELS — Original MediVault
