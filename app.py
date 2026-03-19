@@ -32,16 +32,30 @@ app = Flask(__name__)
 app.secret_key = os.getenv("API_KEY", "medivault_secret_123")
 
 # ---------------------------------------------------------------------------
+# Logging setup
+# ---------------------------------------------------------------------------
+import logging
+LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logs')
+os.makedirs(LOG_DIR, exist_ok=True)
+LOG_FILE = os.path.join(LOG_DIR, 'app.log')
+file_handler = logging.FileHandler(LOG_FILE)
+file_handler.setLevel(logging.DEBUG)
+file_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
+app.logger.addHandler(file_handler)
+app.logger.setLevel(logging.DEBUG)
+
+# ---------------------------------------------------------------------------
 # Database configuration with automatic fallback
 # ---------------------------------------------------------------------------
 DB_MODE = "production"
 DB_REASON = ""
 SQLITE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'medivault_fallback.db')
+db = SQLAlchemy()   # Create uninitialized instance FIRST
 
 def _try_mysql_uri():
     user = os.getenv("DB_USER", "")
     pwd  = os.getenv("DB_PASSWORD", "")
-    host = "localhost"
+    host = os.getenv("DB_HOST", "localhost")
     name = os.getenv("DB_NAME", "")
     if not all([user, host, name]):
         return None
@@ -61,35 +75,37 @@ def _configure_database(application):
         application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
         try:
-            db.init_app(application)   # ✅ FIXED
-
+            db.init_app(application)
             with application.app_context():
                 db.session.execute(text('SELECT 1'))
-
             DB_MODE = "production"
             DB_REASON = ""
-            print("[MediVault] MySQL connection OK", file=sys.stderr)
+            app.logger.info("MySQL connection OK")
             return db
-
         except Exception as exc:
-            print(f"[MediVault] MySQL FAILED: {exc}", file=sys.stderr)
+            app.logger.error(f"MySQL FAILED: {exc}")
             traceback.print_exc(file=sys.stderr)
             try:
                 db.engine.dispose()
             except Exception:
                 pass
+            # Reset app config for SQLite re-init
+            db._app = None  # allow re-init
 
-    print("[MediVault] Activating SQLite fallback", file=sys.stderr)
+    app.logger.info("Activating SQLite fallback")
     DB_MODE = "fallback"
     DB_REASON = "mysql_connection_failed" if mysql_uri else "mysql_credentials_missing"
-
     application.config['SQLALCHEMY_DATABASE_URI'] = f"sqlite:///{SQLITE_PATH}"
     application.config['SQLALCHEMY_ENGINE_OPTIONS'] = {}
     application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-    db.init_app(application)   # ✅ FIXED
+    # If db was already init_app'd (failed MySQL), we need fresh init
+    if not hasattr(db, 'app') or db.app is None:
+        db.init_app(application)
 
     return db
+
+_configure_database(app)
 
 # =============================================================================
 # DATABASE MODELS — Original MediVault
