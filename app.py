@@ -32,16 +32,30 @@ app = Flask(__name__)
 app.secret_key = os.getenv("API_KEY", "medivault_secret_123")
 
 # ---------------------------------------------------------------------------
+# Logging setup
+# ---------------------------------------------------------------------------
+import logging
+LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logs')
+os.makedirs(LOG_DIR, exist_ok=True)
+LOG_FILE = os.path.join(LOG_DIR, 'app.log')
+file_handler = logging.FileHandler(LOG_FILE)
+file_handler.setLevel(logging.DEBUG)
+file_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
+app.logger.addHandler(file_handler)
+app.logger.setLevel(logging.DEBUG)
+
+# ---------------------------------------------------------------------------
 # Database configuration with automatic fallback
 # ---------------------------------------------------------------------------
 DB_MODE = "production"
 DB_REASON = ""
 SQLITE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'medivault_fallback.db')
+db = SQLAlchemy()   # Create uninitialized instance FIRST
 
 def _try_mysql_uri():
     user = os.getenv("DB_USER", "")
     pwd  = os.getenv("DB_PASSWORD", "")
-    host = "localhost"
+    host = os.getenv("DB_HOST", "localhost")
     name = os.getenv("DB_NAME", "")
     if not all([user, host, name]):
         return None
@@ -61,35 +75,37 @@ def _configure_database(application):
         application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
         try:
-            db.init_app(application)   # ✅ FIXED
-
+            db.init_app(application)
             with application.app_context():
                 db.session.execute(text('SELECT 1'))
-
             DB_MODE = "production"
             DB_REASON = ""
-            print("[MediVault] MySQL connection OK", file=sys.stderr)
+            app.logger.info("MySQL connection OK")
             return db
-
         except Exception as exc:
-            print(f"[MediVault] MySQL FAILED: {exc}", file=sys.stderr)
+            app.logger.error(f"MySQL FAILED: {exc}")
             traceback.print_exc(file=sys.stderr)
             try:
                 db.engine.dispose()
             except Exception:
                 pass
+            # Reset app config for SQLite re-init
+            db._app = None  # allow re-init
 
-    print("[MediVault] Activating SQLite fallback", file=sys.stderr)
+    app.logger.info("Activating SQLite fallback")
     DB_MODE = "fallback"
     DB_REASON = "mysql_connection_failed" if mysql_uri else "mysql_credentials_missing"
-
     application.config['SQLALCHEMY_DATABASE_URI'] = f"sqlite:///{SQLITE_PATH}"
     application.config['SQLALCHEMY_ENGINE_OPTIONS'] = {}
     application.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-    db.init_app(application)   # ✅ FIXED
+    # If db was already init_app'd (failed MySQL), we need fresh init
+    if not hasattr(db, 'app') or db.app is None:
+        db.init_app(application)
 
     return db
+
+_configure_database(app)
 
 # =============================================================================
 # DATABASE MODELS — Original MediVault
@@ -1997,6 +2013,202 @@ def api_module_records_create(mid):
     db.session.add(record)
     db.session.commit()
     return jsonify({"status": "success", "message": "Record created", "data": {"record_id": record.record_id}})
+
+
+# =============================================================================
+# ADMIN CONFIG API — UI-controlled DB credentials
+# =============================================================================
+
+@app.route('/api/admin/config', methods=['GET'])
+@login_required
+def api_admin_config():
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    return jsonify({
+        "status": "success",
+        "data": {
+            "db_mode": DB_MODE,
+            "db_reason": DB_REASON,
+            "db_host": os.getenv("DB_HOST", "localhost"),
+            "db_name": os.getenv("DB_NAME", ""),
+            "db_user": os.getenv("DB_USER", ""),
+            "has_password": bool(os.getenv("DB_PASSWORD", "")),
+        }
+    })
+
+@app.route('/api/admin/config', methods=['POST'])
+@login_required
+def api_admin_config_update():
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    data = request.json or {}
+    # Update env vars in-memory (persists until restart)
+    if data.get('db_host'): os.environ['DB_HOST'] = data['db_host']
+    if data.get('db_name'): os.environ['DB_NAME'] = data['db_name']
+    if data.get('db_user'): os.environ['DB_USER'] = data['db_user']
+    if data.get('db_password'): os.environ['DB_PASSWORD'] = data['db_password']
+    app.logger.info(f"Admin updated DB config: host={data.get('db_host')}, name={data.get('db_name')}")
+    return jsonify({"status": "success", "message": "Configuration updated. Use reconnect to apply."})
+
+@app.route('/api/admin/reconnect', methods=['POST'])
+@login_required
+def api_admin_reconnect():
+    global DB_MODE, DB_REASON
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    try:
+        mysql_uri = _try_mysql_uri()
+        if not mysql_uri:
+            return jsonify({"status": "error", "message": "MySQL credentials not configured", "code": 400}), 400
+        import pymysql
+        parts = mysql_uri.replace('mysql+pymysql://', '').split('@')
+        user_pass = parts[0].split(':')
+        host_db = parts[1].split('/')
+        conn = pymysql.connect(
+            host=host_db[0], user=user_pass[0], password=user_pass[1] if len(user_pass) > 1 else '',
+            database=host_db[1].split('?')[0], connect_timeout=5
+        )
+        conn.close()
+        DB_MODE = "reconnect_available"
+        DB_REASON = ""
+        app.logger.info("DB reconnect probe successful")
+        return jsonify({"status": "success", "message": "Database connection verified. Restart needed to fully switch.", "mode": "reconnect_available"})
+    except Exception as e:
+        app.logger.error(f"DB reconnect failed: {e}")
+        return jsonify({"status": "error", "message": f"Connection failed: {str(e)}", "code": 500}), 500
+
+@app.route('/api/admin/logs', methods=['GET'])
+@login_required
+def api_admin_logs():
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    try:
+        with open(LOG_FILE, 'r') as f:
+            lines = f.readlines()[-100:]
+        return jsonify({"status": "success", "data": [l.strip() for l in lines]})
+    except Exception:
+        return jsonify({"status": "success", "data": []})
+
+@app.route('/api/admin/tables', methods=['GET'])
+@login_required
+def api_admin_tables():
+    """List all tables and their data for admin table viewer."""
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    table_name = request.args.get('table', '')
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 25, type=int)
+    search = request.args.get('search', '')
+
+    if not table_name:
+        # List all tables
+        inspector = inspect(db.engine)
+        tables = inspector.get_table_names()
+        return jsonify({"status": "success", "data": tables})
+
+    try:
+        # Get columns
+        inspector = inspect(db.engine)
+        columns = [c['name'] for c in inspector.get_columns(table_name)]
+
+        # Build query
+        query = f"SELECT * FROM {table_name}"
+        if search:
+            # Search across text columns
+            conditions = []
+            for col in columns:
+                conditions.append(f"CAST({col} AS CHAR) LIKE :search")
+            if conditions:
+                query += " WHERE " + " OR ".join(conditions)
+
+        query += f" LIMIT {per_page} OFFSET {(page-1)*per_page}"
+
+        if search:
+            result = db.session.execute(text(query), {"search": f"%{search}%"})
+        else:
+            result = db.session.execute(text(query))
+
+        rows = [dict(zip(columns, row)) for row in result.fetchall()]
+
+        # Get total count
+        count_q = f"SELECT COUNT(*) FROM {table_name}"
+        total = db.session.execute(text(count_q)).scalar()
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "columns": columns,
+                "rows": rows,
+                "total": total,
+                "page": page,
+                "per_page": per_page,
+                "pages": (total + per_page - 1) // per_page
+            }
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e), "code": 500}), 500
+
+@app.route('/api/admin/tables/<table_name>/<int:record_id>', methods=['PUT'])
+@login_required
+def api_admin_table_update(table_name, record_id):
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    data = request.json or {}
+    try:
+        inspector = inspect(db.engine)
+        columns = [c['name'] for c in inspector.get_columns(table_name)]
+        pk = columns[0]  # Assume first column is PK
+        sets = ", ".join([f"{k} = :{k}" for k in data.keys() if k in columns and k != pk])
+        if not sets:
+            return jsonify({"status": "error", "message": "No valid fields", "code": 400}), 400
+        query = f"UPDATE {table_name} SET {sets} WHERE {pk} = :pk_val"
+        params = {k: v for k, v in data.items() if k in columns and k != pk}
+        params['pk_val'] = record_id
+        db.session.execute(text(query), params)
+        db.session.commit()
+        audit('Record updated', table_name, record_id, f"Fields: {list(data.keys())}")
+        return jsonify({"status": "success", "message": "Record updated"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"status": "error", "message": str(e), "code": 500}), 500
+
+@app.route('/api/admin/tables/<table_name>/<int:record_id>', methods=['DELETE'])
+@login_required
+def api_admin_table_delete(table_name, record_id):
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    try:
+        inspector = inspect(db.engine)
+        columns = [c['name'] for c in inspector.get_columns(table_name)]
+        pk = columns[0]
+        db.session.execute(text(f"DELETE FROM {table_name} WHERE {pk} = :pk_val"), {"pk_val": record_id})
+        db.session.commit()
+        audit('Record deleted', table_name, record_id)
+        return jsonify({"status": "success", "message": "Record deleted"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"status": "error", "message": str(e), "code": 500}), 500
+
+@app.route('/api/admin/tables/<table_name>', methods=['POST'])
+@login_required
+def api_admin_table_insert(table_name):
+    if session.get('role') != 'admin':
+        return jsonify({"status": "error", "message": "Admin only", "code": 403}), 403
+    data = request.json or {}
+    try:
+        inspector = inspect(db.engine)
+        columns = [c['name'] for c in inspector.get_columns(table_name)]
+        valid = {k: v for k, v in data.items() if k in columns}
+        if not valid:
+            return jsonify({"status": "error", "message": "No valid fields", "code": 400}), 400
+        cols = ", ".join(valid.keys())
+        vals = ", ".join([f":{k}" for k in valid.keys()])
+        db.session.execute(text(f"INSERT INTO {table_name} ({cols}) VALUES ({vals})"), valid)
+        db.session.commit()
+        return jsonify({"status": "success", "message": "Record created"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"status": "error", "message": str(e), "code": 500}), 500
 
 
 # =============================================================================
