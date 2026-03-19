@@ -55,7 +55,7 @@ db = SQLAlchemy()   # Create uninitialized instance FIRST
 def _try_mysql_uri():
     user = os.getenv("DB_USER", "")
     pwd  = os.getenv("DB_PASSWORD", "")
-    host = os.getenv("DB_HOST", "localhost")
+    host = localhost
     name = os.getenv("DB_NAME", "")
     if not all([user, host, name]):
         return None
