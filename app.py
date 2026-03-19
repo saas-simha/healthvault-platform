@@ -15,9 +15,19 @@ from functools import wraps
 # Environment
 # ---------------------------------------------------------------------------
 try:
+ try:
     from dotenv import load_dotenv
-    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
+
+    BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+
+    # Load production env first
+    load_dotenv(os.path.join(BASE_DIR, '.env.production'))
+
+    # Then fallback to .env
+    load_dotenv(os.path.join(BASE_DIR, '.env'))
+
 except Exception:
+    # Silent fallback (DO NOT CRASH)
     pass
 
 from flask import (Flask, request, jsonify, render_template,
