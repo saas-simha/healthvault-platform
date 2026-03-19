@@ -585,9 +585,7 @@ def initialize_database():
             db.session.commit()
         if DB_MODE == "fallback":
             _seed_sample_data()
-            _seed_hos_data()
-        else:
-            _seed_hos_data()
+            # _seed_hos_data()
         db.session.add(SystemHealth(status='OK', details=f'System initialized — mode: {DB_MODE}'))
         db.session.commit()
         print(f"[MediVault] DB initialized (mode={DB_MODE})", file=sys.stderr)
