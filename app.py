@@ -439,9 +439,15 @@ def _seed_sample_data():
 
 def _seed_hos_data():
     """Seed HOS staff users and sample tasks for demo."""
+
+    # ✅ If already seeded → skip
     if User.query.filter_by(username='nurse1').first():
+        print("[MediVault] HOS data already exists, skipping seed", file=sys.stderr)
         return
 
+    # -------------------------------
+    # 1. Create staff
+    # -------------------------------
     staff = [
         dict(username='nurse1', password='nurse123', role='nurse', display_name='Nurse Priya', department='General', status='available'),
         dict(username='nurse2', password='nurse123', role='nurse', display_name='Nurse Anita', department='ICU', status='available'),
@@ -451,34 +457,114 @@ def _seed_hos_data():
         dict(username='senior1', password='senior123', role='senior_doctor', display_name='Dr. Sanjay Gupta', department='Orthopedics', status='available'),
         dict(username='hod1', password='hod123', role='hod', display_name='Dr. Ramesh Babu', department='General', status='available'),
     ]
+
     for s in staff:
         db.session.add(User(**s))
-    db.session.flush()
 
+    db.session.flush()  # ✅ get IDs
+
+    # -------------------------------
+    # 2. Build user map (IMPORTANT)
+    # -------------------------------
+    users = User.query.all()
+    user_map = {u.username: u.id for u in users}
+
+    # -------------------------------
+    # 3. Create tasks (dynamic IDs)
+    # -------------------------------
     now = datetime.datetime.utcnow()
-    tasks = [
-        dict(title="Check vitals - Rajesh Kumar", description="Routine BP and sugar check", assigned_user_id=2, patient_id=1,
-             priority="inpatient", status="in_progress", scheduled_time=now, duration_minutes=15, department="General", created_by=1),
-        dict(title="ECG Report - Amit Patel", description="Urgent ECG needed for ICU patient", assigned_user_id=5, patient_id=3,
-             priority="icu", status="pending", scheduled_time=now + datetime.timedelta(hours=1), duration_minutes=30, department="Cardiology", created_by=1),
-        dict(title="Administer medication - Ward B", description="Evening medication round", assigned_user_id=2, patient_id=5,
-             priority="inpatient", status="pending", scheduled_time=now + datetime.timedelta(hours=2), duration_minutes=45, department="General", created_by=1),
-        dict(title="Post-op follow up", description="Check surgical wound", assigned_user_id=7, patient_id=1,
-             priority="inpatient", status="completed", scheduled_time=now - datetime.timedelta(hours=3), duration_minutes=20, department="Orthopedics", created_by=1),
-        dict(title="Discharge clearance - Sunita Devi", description="Final check before discharge", assigned_user_id=5, patient_id=4,
-             priority="op", status="pending", scheduled_time=now + datetime.timedelta(hours=4), duration_minutes=15, department="General", created_by=1),
-    ]
-    for t in tasks:
-        db.session.add(HOSTask(**t))
 
-    alerts = [
-        dict(alert_type="emergency", title="Code Blue - ICU-1", message="Patient Amit Patel showing cardiac distress",
-             priority="critical", target_role="all", patient_id=3, status="active"),
-        dict(alert_type="task_missed", title="Missed: Vitals check overdue", message="Vitals check for Rajesh Kumar is 30min overdue",
-             priority="high", target_role="nurse", target_user_id=2, task_id=1, patient_id=1, status="active"),
-        dict(alert_type="info", title="Shift change at 20:00", message="Evening shift handover starting",
-             priority="normal", target_role="all", status="active"),
+    tasks = [
+        dict(title="Check vitals - Rajesh Kumar",
+             description="Routine BP and sugar check",
+             assigned_user_id=user_map.get('nurse2'),
+             patient_id=1,
+             priority="inpatient",
+             status="in_progress",
+             scheduled_time=now,
+             duration_minutes=15,
+             department="General",
+             created_by=user_map.get('nurse1')),
+
+        dict(title="ECG Report - Amit Patel",
+             description="Urgent ECG needed for ICU patient",
+             assigned_user_id=user_map.get('doctor1'),
+             patient_id=3,
+             priority="icu",
+             status="pending",
+             scheduled_time=now + datetime.timedelta(hours=1),
+             duration_minutes=30,
+             department="Cardiology",
+             created_by=user_map.get('dmo1')),
+
+        dict(title="Administer medication - Ward B",
+             description="Evening medication round",
+             assigned_user_id=user_map.get('nurse2'),
+             patient_id=5,
+             priority="inpatient",
+             status="pending",
+             scheduled_time=now + datetime.timedelta(hours=2),
+             duration_minutes=45,
+             department="General",
+             created_by=user_map.get('nurse1')),
+
+        dict(title="Post-op follow up",
+             description="Check surgical wound",
+             assigned_user_id=user_map.get('senior1'),
+             patient_id=1,
+             priority="inpatient",
+             status="completed",
+             scheduled_time=now - datetime.timedelta(hours=3),
+             duration_minutes=20,
+             department="Orthopedics",
+             created_by=user_map.get('doctor1')),
+
+        dict(title="Discharge clearance - Sunita Devi",
+             description="Final check before discharge",
+             assigned_user_id=user_map.get('doctor1'),
+             patient_id=4,
+             priority="op",
+             status="pending",
+             scheduled_time=now + datetime.timedelta(hours=4),
+             duration_minutes=15,
+             department="General",
+             created_by=user_map.get('dmo1')),
     ]
+
+    for t in tasks:
+        if t["assigned_user_id"]:  # ✅ safety check
+            db.session.add(HOSTask(**t))
+
+    # -------------------------------
+    # 4. Alerts (dynamic IDs)
+    # -------------------------------
+    alerts = [
+        dict(alert_type="emergency",
+             title="Code Blue - ICU-1",
+             message="Patient Amit Patel showing cardiac distress",
+             priority="critical",
+             target_role="all",
+             patient_id=3,
+             status="active"),
+
+        dict(alert_type="task_missed",
+             title="Missed: Vitals check overdue",
+             message="Vitals check for Rajesh Kumar is 30min overdue",
+             priority="high",
+             target_role="nurse",
+             target_user_id=user_map.get('nurse2'),
+             task_id=1,
+             patient_id=1,
+             status="active"),
+
+        dict(alert_type="info",
+             title="Shift change at 20:00",
+             message="Evening shift handover starting",
+             priority="normal",
+             target_role="all",
+             status="active"),
+    ]
+
     for a in alerts:
         db.session.add(HOSAlert(**a))
 
