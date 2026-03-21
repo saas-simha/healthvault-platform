@@ -2218,4 +2218,7 @@ def api_admin_table_insert(table_name):
 application = app
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    debug_mode = os.getenv('FLASK_DEBUG', '1') == '1'
+    port = int(os.getenv('PORT', '5000'))
+    print(f"[MediVault] Starting on http://0.0.0.0:{port} (debug={debug_mode}, db_mode={DB_MODE})")
+    app.run(debug=debug_mode, host='0.0.0.0', port=port)
