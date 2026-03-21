@@ -12,11 +12,18 @@ from urllib.parse import quote_plus
 from functools import wraps
 
 # ---------------------------------------------------------------------------
-# Environment
+# Environment — loads .env.local (dev) or .env.production or .env
 # ---------------------------------------------------------------------------
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
 try:
     from dotenv import load_dotenv
-    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
+    # Priority: .env.local → .env.production → .env
+    for env_file in ['.env.local', '.env.production', '.env']:
+        env_path = os.path.join(APP_DIR, env_file)
+        if os.path.exists(env_path):
+            load_dotenv(env_path, override=True)
+            print(f"[MediVault] Loaded env from: {env_file}", file=sys.stderr)
+            break
 except Exception:
     pass
 
