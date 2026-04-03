@@ -88,6 +88,20 @@ const ROLE_LABELS: Record<string, string> = {
 
 const ESCALATION_CHAIN = ['nurse', 'dmo', 'doctor', 'senior_doctor', 'hod', 'admin']
 
+const DEMO_TASKS: any[] = [
+  { task_id: 1, title: "Check vitals - Rajesh Kumar", priority: "inpatient", status: "in_progress", department: "General", assigned_user_id: 2 },
+  { task_id: 2, title: "ECG Report - Amit Patel", priority: "icu", status: "pending", department: "Cardiology", assigned_user_id: 5 },
+  { task_id: 3, title: "Administer medication - Ward B", priority: "inpatient", status: "pending", department: "General", assigned_user_id: 2 },
+  { task_id: 4, title: "Post-op follow up", priority: "inpatient", status: "completed", department: "Orthopedics", assigned_user_id: 7 },
+  { task_id: 5, title: "Discharge clearance - Sunita Devi", priority: "op", status: "pending", department: "General", assigned_user_id: 5 },
+]
+
+const DEMO_ALERTS: any[] = [
+  { alert_id: 1, alert_type: "emergency", title: "Code Blue - ICU-1", message: "Patient Amit Patel showing cardiac distress", priority: "critical", target_role: "all", status: "active", created_at: "14:30" },
+  { alert_id: 2, alert_type: "task_missed", title: "Missed: Vitals check overdue", message: "Vitals check for Rajesh Kumar is 30min overdue", priority: "high", target_role: "nurse", status: "active", created_at: "14:15" },
+  { alert_id: 3, alert_type: "info", title: "Shift change at 20:00", message: "Evening shift handover starting", priority: "normal", target_role: "all", status: "active", created_at: "13:00" },
+]
+
 // ============= GLOBAL STATE STORE =============
 let _nextId = 100
 const genId = () => ++_nextId
